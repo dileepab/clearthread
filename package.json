@@ -1,0 +1,38 @@
+{
+  "name": "clearthread",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ClearThread: offline forced-labour UFLPA ownership & quantity reconciliation triage tool built on Relate by Neo4j",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "clearthread": "./bin/clearthread.mjs"
+  },
+  "scripts": {
+    "fetch:data": "tsx scripts/fetch-data.ts",
+    "build:store": "tsx scripts/build-store.ts",
+    "dev": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "preview": "vite preview --config web/vite.config.ts",
+    "screen": "tsx src/cli/index.ts screen",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@relate/relate": "1.5.0",
+    "@relate/relate-wasm": "1.5.0",
+    "pinyin-pro": "^3.26.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.19.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "typescript": "^5.7.0",
+    "vite": "^7.3.8",
+    "vitest": "^3.0.0"
+  }
+}

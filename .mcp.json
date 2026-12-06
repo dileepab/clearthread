@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "clearthread-relate": {
+      "command": "relate",
+      "args": [
+        "serve",
+        "--database",
+        "store/clearthread.rl",
+        "--mcp",
+        "stdio",
+        "--read-only"
+      ]
+    }
+  }
+}

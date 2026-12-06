@@ -1,0 +1,3 @@
+shipment_id,dest_market,po_id,brand,qty_pcs,style_id,component_id,component_kind,lot_id,stage,process_type,feeds_lot_id,kg_out,kg_supplied,origin_claim,supplier_id,supplier_name,supplier_country
+SHIP-LK-002,US,PO-CT-2042,Harborline Apparel US,103000,STYLE-POLO-02,COMP-BODY-02,pique_cotton,LOT-YARN-B1,yarn,carded,,41200,41200,Non-Xinjiang,SUP-KELANIYA,Kelaniya Yarn Mills (Pvt) Ltd,lk
+SHIP-LK-002,US,PO-CT-2042,Harborline Apparel US,103000,STYLE-POLO-02,COMP-BODY-02,pique_cotton,LOT-LINT-B1,lint,ginning,LOT-YARN-B1,28000,28000,Non-Xinjiang (Gujarat),SUP-GUJARAT,Sabarmati Cotton Ginners Pvt Ltd,in

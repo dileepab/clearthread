@@ -1,0 +1,22 @@
+{
+  "dhs_uflpa": {
+    "url": "https://www.dhs.gov/uflpa-entity-list",
+    "fetched_at": "2026-12-05",
+    "license": "US Government Public Domain"
+  },
+  "cbp_wro": {
+    "url": "https://www.cbp.gov/sites/default/files/2026-11/withhold-release-orders-findings-fy27-2026-11-10.csv",
+    "portal_url": "https://www.cbp.gov/document/stats/withhold-release-orders-findings",
+    "dataset_updated_at": "2026-11-10",
+    "fetched_at": "2026-12-05",
+    "license": "US Government Public Domain"
+  },
+  "c4ads_xinjiang": {
+    "url": "https://data.opensanctions.org/datasets/latest/c4ads_xinjiang/entities.ftm.json",
+    "index_url": "https://data.opensanctions.org/datasets/latest/c4ads_xinjiang/index.json",
+    "version": "20261119132333-cbq",
+    "updated_at": "2026-11-19T13:23:33",
+    "fetched_at": "2026-12-05",
+    "license": "CC BY-NC 4.0"
+  }
+}

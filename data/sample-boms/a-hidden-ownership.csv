@@ -1,0 +1,3 @@
+shipment_id,dest_market,po_id,brand,qty_pcs,style_id,component_id,component_kind,lot_id,stage,process_type,feeds_lot_id,kg_out,kg_supplied,origin_claim,supplier_id,supplier_name,supplier_country
+SHIP-LK-001,US,PO-CT-2041,Harborline Apparel US,2400,STYLE-TEE-01,COMP-BODY-01,jersey_cotton,LOT-YARN-A1,yarn,carded,,600,600,Non-Xinjiang,SUP-COLOMBO-SPIN,Colombo Spinners (Pvt) Ltd,lk
+SHIP-LK-001,US,PO-CT-2041,Harborline Apparel US,2400,STYLE-TEE-01,COMP-BODY-01,jersey_cotton,LOT-LINT-A1,lint,ginning,LOT-YARN-A1,720,720,Shandong (Non-Xinjiang),SUP-JINAN,Jinan Chuangjin Cotton Co,cn

@@ -1,0 +1,24 @@
+{
+  "seed_sha256": "b0c3fe0ddf2817088a8c2ad97b194fc3aa3d513e8020e8544febcbf066fe1218",
+  "seed_bytes": 2674362,
+  "rl_bytes": 4640768,
+  "node_seed_ms": 198.2,
+  "meta": {
+    "id": "clearthread-meta",
+    "uflpa_fetched_at": "2026-12-05",
+    "wro_fetched_at": "2026-12-05",
+    "wro_dataset_updated_at": "2026-11-10",
+    "c4ads_version": "20261119132333-cbq",
+    "c4ads_updated_at": "2026-11-19T13:23:33",
+    "entity_count": 3032,
+    "ownership_edge_count": 2891,
+    "organ_bridge_count": 22,
+    "listed_edge_count": 246
+  },
+  "verified_counts": {
+    "entities": 3032,
+    "owned_by": 2891,
+    "organ_bridges": 22,
+    "listed_on": 246
+  }
+}

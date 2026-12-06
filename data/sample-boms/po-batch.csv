@@ -1,0 +1,7 @@
+shipment_id,dest_market,po_id,brand,qty_pcs,style_id,component_id,component_kind,lot_id,stage,process_type,feeds_lot_id,kg_out,kg_supplied,origin_claim,supplier_id,supplier_name,supplier_country
+SHIP-LK-001,US,PO-CT-2041,Harborline Apparel US,2400,STYLE-TEE-01,COMP-BODY-01,jersey_cotton,LOT-YARN-A1,yarn,carded,,600,600,Non-Xinjiang,SUP-COLOMBO-SPIN,Colombo Spinners (Pvt) Ltd,lk
+SHIP-LK-001,US,PO-CT-2041,Harborline Apparel US,2400,STYLE-TEE-01,COMP-BODY-01,jersey_cotton,LOT-LINT-A1,lint,ginning,LOT-YARN-A1,720,720,Shandong (Non-Xinjiang),SUP-JINAN,Jinan Chuangjin Cotton Co,cn
+SHIP-LK-002,US,PO-CT-2042,Harborline Apparel US,103000,STYLE-POLO-02,COMP-BODY-02,pique_cotton,LOT-YARN-B1,yarn,carded,,41200,41200,Non-Xinjiang,SUP-KELANIYA,Kelaniya Yarn Mills (Pvt) Ltd,lk
+SHIP-LK-002,US,PO-CT-2042,Harborline Apparel US,103000,STYLE-POLO-02,COMP-BODY-02,pique_cotton,LOT-LINT-B1,lint,ginning,LOT-YARN-B1,28000,28000,Non-Xinjiang (Gujarat),SUP-GUJARAT,Sabarmati Cotton Ginners Pvt Ltd,in
+SHIP-LK-003,US,PO-CT-2043,Harborline Apparel US,5200,STYLE-SHIRT-03,COMP-BODY-03,combed_cotton,LOT-YARN-C1,yarn,combed,,1560,1560,Non-Xinjiang,SUP-KANDY,Kandy Combed Textiles (Pvt) Ltd,lk
+SHIP-LK-003,US,PO-CT-2043,Harborline Apparel US,5200,STYLE-SHIRT-03,COMP-BODY-03,combed_cotton,LOT-LINT-C1,lint,ginning,LOT-YARN-C1,2050,2050,Non-Xinjiang (Tamil Nadu),SUP-COIMBATORE,Coimbatore Ginning Exports Pvt Ltd,in

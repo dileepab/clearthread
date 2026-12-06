@@ -1,0 +1,146 @@
+import React, { useId } from "react";
+import type { LotReconciliationItem, YieldConfig } from "../../../src/domain/types.js";
+
+interface ReconciliationPanelProps {
+  lots: LotReconciliationItem[];
+  yieldConfig: YieldConfig;
+  onYieldChange: (next: YieldConfig) => void;
+}
+
+export const ReconciliationPanel: React.FC<ReconciliationPanelProps> = ({
+  lots,
+  yieldConfig,
+  onYieldChange,
+}) => {
+  const cardedId = useId();
+  const combedId = useId();
+  const titleId = useId();
+
+  return (
+    <section className="panel" aria-labelledby={titleId}>
+      <div className="panel-header">
+        <div>
+          <h3 id={titleId}>Check B — Quantity Reconciliation (CBP Input vs. Output)</h3>
+          <p className="muted">
+            Compares <code>required_input_kg = kg_out ÷ process_yield</code> against
+            declared upstream <code>MADE_FROM &#123;kg&#125;</code> inputs. (Note: CBP
+            requires lot-level quantity reconciliation, not chain-of-custody &ldquo;mass
+            balance&rdquo; allocation.)
+          </p>
+        </div>
+      </div>
+
+      <div className="yield-controls">
+        <div className="field">
+          <label htmlFor={cardedId}>Carded yarn spinning yield (0.85–0.90)</label>
+          <input
+            id={cardedId}
+            type="number"
+            min={0.5}
+            max={1}
+            step={0.01}
+            value={yieldConfig.carded}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              if (Number.isFinite(val) && val > 0 && val <= 1) {
+                onYieldChange({ ...yieldConfig, carded: val });
+              }
+            }}
+          />
+        </div>
+        <div className="field">
+          <label htmlFor={combedId}>Combed yarn spinning yield (0.75–0.80)</label>
+          <input
+            id={combedId}
+            type="number"
+            min={0.5}
+            max={1}
+            step={0.01}
+            value={yieldConfig.combed}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              if (Number.isFinite(val) && val > 0 && val <= 1) {
+                onYieldChange({ ...yieldConfig, combed: val });
+              }
+            }}
+          />
+        </div>
+      </div>
+
+      {lots.length === 0 ? (
+        <p className="muted">No downstream spinning/weaving lots in this purchase order.</p>
+      ) : (
+        <div className="table-wrapper">
+          <table className="data-table">
+            <caption>
+              Yield-adjusted cotton quantity reconciliation per processed lot
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Lot &amp; Supplier</th>
+                <th scope="col">Origin Claim</th>
+                <th scope="col">Output (kg)</th>
+                <th scope="col">Yield</th>
+                <th scope="col">Required Input (kg)</th>
+                <th scope="col">Declared Input (kg)</th>
+                <th scope="col">Unexplained Gap</th>
+                <th scope="col">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lots.map((lot) => {
+                const declaredPct =
+                  lot.required_input_kg > 0
+                    ? Math.min(100, (lot.declared_input_kg / lot.required_input_kg) * 100)
+                    : 100;
+                return (
+                  <tr key={lot.lot_id}>
+                    <th scope="row">
+                      <div>
+                        <strong>{lot.lot_id}</strong> ({lot.stage}/{lot.process_type})
+                      </div>
+                      <div className="muted small">{lot.supplier_name}</div>
+                    </th>
+                    <td data-label="Origin Claim">{lot.origin_claim}</td>
+                    <td data-label="Output (kg)">{lot.kg_out.toLocaleString()}</td>
+                    <td data-label="Yield">{lot.process_yield.toFixed(2)}</td>
+                    <td data-label="Required Input (kg)">
+                      {lot.required_input_kg.toLocaleString()}
+                    </td>
+                    <td data-label="Declared Input (kg)">
+                      {lot.declared_input_kg.toLocaleString()}
+                    </td>
+                    <td data-label="Unexplained Gap">
+                      <strong>{lot.unexplained_kg.toLocaleString()} kg</strong>
+                      <div
+                        className="reconcile-bar"
+                        aria-hidden="true"
+                        title={`${declaredPct.toFixed(1)}% accounted`}
+                      >
+                        <div
+                          className={`reconcile-fill ${
+                            lot.status === "EVIDENCE_GAP" ? "fill-gap" : "fill-ok"
+                          }`}
+                          style={{ width: `${declaredPct}%` }}
+                        />
+                      </div>
+                    </td>
+                    <td data-label="Status">
+                      <span
+                        className={`status-badge ${
+                          lot.status === "EVIDENCE_GAP" ? "badge-gap" : "badge-clear"
+                        }`}
+                      >
+                        {lot.status}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+};
