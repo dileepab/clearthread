@@ -13,7 +13,7 @@ export const BEATS: BeatSpec[] = [
   {
     id: "1a",
     scene: 1,
-    text: "A Sri Lankan exporter's US-bound garment shipment risks U. F. L. P. A. detention, while enterprise screening costs fifty thousand dollars a year.",
+    text: "A Sri Lankan exporter's US-bound garment shipment risks U-F-L-P-A detention, while enterprise screening costs fifty thousand dollars a year.",
     caption: "A Sri Lankan exporter's shipment risks UFLPA detention — without $50k/yr SaaS.",
     pauseAfterSec: 0.35,
   },
@@ -34,7 +34,7 @@ export const BEATS: BeatSpec[] = [
   {
     id: "2b",
     scene: 2,
-    text: "Five real ownership hops plus one documented X. P. C. C. division bridge trace straight to X. P. C. C. on the U. F. L. P. A. Entity List, computing a twenty-six percent effective stake. Every edge links directly to its source.",
+    text: "Five real ownership hops plus one documented XPCC division bridge trace straight to XPCC on the U-F-L-P-A Entity List, computing a twenty-six percent effective stake. Every edge links directly to its source.",
     caption: "5 real ownership hops + 1 derived XPCC bridge -> 26.01% effective stake with source links.",
     pauseAfterSec: 0.45,
   },
@@ -76,14 +76,14 @@ export const BEATS: BeatSpec[] = [
   {
     id: "5a",
     scene: 5,
-    text: "The exact same graph powers the committed single-file store via Relate C. L. I., exports Relate Markdown vaults, and serves read-only M. C. P. tools to AI agents.",
+    text: "The exact same graph powers the committed single-file store via Relate C-L-I, exports Relate Markdown vaults, and serves read-only MCP tools to AI agents.",
     caption: "Same graph in store/clearthread.rl via Relate CLI, Markdown Vaults, and read-only MCP.",
     pauseAfterSec: 0.45,
   },
   {
     id: "5b",
     scene: 5,
-    text: "ClearThread—zero-cloud U. F. L. P. A. triage on Relate by Neo4j.",
+    text: "ClearThread—zero-cloud U-F-L-P-A triage on Relate by Neo4j.",
     caption: "ClearThread — Zero-Cloud UFLPA Triage on Relate by Neo4j.",
     pauseAfterSec: 2.5,
   },
