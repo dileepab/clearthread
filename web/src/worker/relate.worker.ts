@@ -139,9 +139,9 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     const state = requireReady();
 
     if (req.type === "loadBom") {
-      const t0 = performance.now();
       const rows = parseBomCsv(req.csvText);
       const batch = buildBomGraphBatch(rows, state.seed.entities);
+      const t0 = performance.now();
       loadBomBatch(state.runner, batch);
       const reports = evaluateAllPos(
         state.runner,

@@ -495,7 +495,7 @@ export const App: React.FC = () => {
                       className="btn btn-secondary"
                       onClick={() => void handleWhatIf(activePo)}
                     >
-                      Run P1 What-If Supplier Swap
+                      Simulate Supplier Swap (What-If)
                     </button>
                   </div>
 

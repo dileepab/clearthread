@@ -7,6 +7,7 @@ import initWasm, { RelateDb } from "@relate/relate-wasm";
 import { describe, expect, it } from "vitest";
 import {
   CHECK_A_EXPOSURE_CYPHER,
+  CHECK_B_RECONCILE_CYPHER,
   TRACE_ENTITY_EXPOSURE_CYPHER,
   XPCC_ENTITY_ID,
   XPCC_NAME_PREFIX,
@@ -121,6 +122,14 @@ describe("ClearThread Day-0 Technical Spike (Node .rl + WASM :memory:)", () => {
       expect(row.has_unknown_pct).toBe(false);
       expect(row.effective_stake).toBeCloseTo(0.2601, 4);
     }
+
+    // Verify pre-seeded demo POs inside store/clearthread.rl work out of the box for read-only MCP / CLI
+    const preseededPo1 = conn.query(CHECK_A_EXPOSURE_CYPHER, { po: "PO-CT-2041" }).rows;
+    expect(preseededPo1).toHaveLength(2);
+    const preseededPo2 = conn.query(CHECK_B_RECONCILE_CYPHER, { po: "PO-CT-2042" }).rows;
+    expect(preseededPo2).toHaveLength(1);
+    expect(Number(preseededPo2[0].kg_out)).toBe(41200);
+    expect(Number(preseededPo2[0].declared_input_kg)).toBe(28000);
   });
 
   it("builds a Node .rl store and resolves the 5-hop Jinan Chuangjin -> XPCC BOM chain in <1s", () => {

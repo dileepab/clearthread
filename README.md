@@ -2,34 +2,38 @@
 
 **Offline UFLPA forced-labour ownership & quantity reconciliation triage for SME apparel exporters — built on embedded Relate by Neo4j.**
 
-> **Live Demo:** https://clearthread-eta.vercel.app/ (static Vite + `:memory:` Relate WASM build)  
+> **Live Zero-Install Browser Demo:** https://clearthread-eta.vercel.app/ (static Vite + `:memory:` Relate WASM Web Worker)  
 > **Repository:** https://github.com/dileepab/clearthread  
 > **Disclaimer:** Triage aid over dated public snapshots. Not a legal determination.
 
 ---
 
-## The Problem & Who ClearThread Serves
+## Use case
 
-Under the U.S. **Uyghur Forced Labor Prevention Act (UFLPA)**, U.S. Customs and Border Protection (CBP) detains apparel shipments at the port unless importers prove the full cotton supply chain **with lot-level quantities**. Large brands pay \$50k+/yr for cloud screening seats (Sayari, Kharon, Altana), then push documentation burdens onto **SME apparel exporters** in Sri Lanka, Bangladesh, and Vietnam.
+Under the U.S. **Uyghur Forced Labor Prevention Act (UFLPA)**, U.S. Customs and Border Protection (CBP) detains apparel shipments at port unless importers prove the full cotton supply chain **with lot-level quantities**. Large brands pay \$50k+/yr for enterprise cloud screening seats (Sayari, Kharon, Altana) and push strict documentation demands onto **SME apparel exporters** in Sri Lanka, Bangladesh, and Vietnam who cannot afford enterprise SaaS or upload confidential supplier BOMs to external clouds.
 
-Hidden Xinjiang Production and Construction Corps (XPCC) ownership often sits **3–5 corporate hops away** inside entities registered **outside Xinjiang** (e.g., Shandong FTZ, ≈2,600 km from Ürümqi) with Chinese-only names that spreadsheet lookups miss.
+Two connected graph problems hide inside every purchase order:
+1. **Multi-hop ownership exposure:** Xinjiang Production and Construction Corps (XPCC) equity often sits **3–5 corporate hops away** inside subsidiaries registered **outside Xinjiang** (e.g., Shandong FTZ, ≈2,600 km from Ürümqi) with Chinese-only names that flat spreadsheet lookups miss.
+2. **Lot-level quantity reconciliation:** Even when named suppliers appear clean, CBP requires proving that declared upstream lint purchases physically account for finished yarn and fabric outputs after spinning waste (**quantity reconciliation**, never mixed "mass balance" allocation).
 
 ClearThread screens a purchase order's Bill of Materials (BOM) **100% offline on the user's laptop**:
-1. **Check A — Ownership Exposure Trace (Cypher QPP):** Fuzzy-matches invoice suppliers using deterministic TypeScript **pinyin (`pinyin-pro`) + character trigram** scoring (never auto-accusing until the user confirms), then traverses `OWNED_BY` equity chains + 22 documented `:SUBORDINATE_ORGAN_OF {derived: true}` XPCC division bridges via `->{0,7}` quantified path patterns with multiplicative effective stake.
-2. **Check B — Quantity Reconciliation (Graph Aggregation):** Compares `required_input_kg = SUM(kg_out) / process_yield` (carded spinning `0.85–0.90`, combed `0.75–0.80`) against declared upstream `MADE_FROM {kg}` inputs to flag commingled or unexplained cotton (**never** called "mass balance", per CBP guidance).
+- **Check A — Ownership Exposure Trace (Cypher QPP):** Fuzzy-matches invoice suppliers using deterministic TypeScript **pinyin (`pinyin-pro`) + character trigram** scoring (never auto-accusing until the user confirms), then traverses `:OWNED_BY` equity chains + 22 documented `:SUBORDINATE_ORGAN_OF {derived: true}` XPCC division bridges via `->{0,7}` quantified path patterns with multiplicative effective stake (`reduce()`).
+- **Check B — Quantity Reconciliation (Graph Aggregation):** Compares `required_input_kg = SUM(kg_out) / process_yield` (carded spinning `0.85–0.90`, combed `0.75–0.80`) against declared upstream `:MADE_FROM {kg}` inputs to flag unexplained cotton gaps.
+- **Counterfactual What-If & Markdown Vault Export:** Simulates supplier swaps via Relate `begin() / rollback()` transactions and exports auditable case folders in Relate's native `--snapshot-format markdown` vault format.
 
 ---
 
-## How ClearThread Uses Relate
+## How it uses Relate
 
-- **Embedded Single-File Store (`store/clearthread.rl`):** Committed to the repo and inspectable directly with `relate -d store/clearthread.rl`. Powers the CLI (`npx clearthread screen ...`) and read-only MCP surface (`relate serve --database store/clearthread.rl --mcp stdio --read-only`).
-- **In-Browser `:memory:` WASM (`@relate/relate-wasm@1.5.0`):** Runs inside a dedicated Web Worker with `@relate/relate-wasm/trap.js` (`isWasmTrap`) recovery.
-  - **Honest architecture note:** `.rl` files rely on the Parquet codec, which the WASM build omits (`JSON` codec only). Therefore, the browser seeds the identical graph deterministically from `web/public/seed.json` (verified by `web/public/seed.sha256`) into `:memory:` `RelateDb` in ~0.4 s, while CLI and MCP open `store/clearthread.rl` directly. Both engines execute the exact same Cypher queries (`src/domain/queries.ts`).
-
-### Graph Model
+- **Mode:** **single file** (`store/clearthread.rl` for CLI, Node.js, and read-only MCP) + **in memory** (`@relate/relate-wasm@1.5.0` in a browser Web Worker) + **directory / markdown vault** (`--export-vault` case exports).
+- **Why this mode:**
+  - `store/clearthread.rl` (**single file**, committed to Git) packages `3,032` real entities, `2,891` equity relationships, `22` XPCC organ bridges, `246` federal list citations, and the 3-PO demo batch into one self-contained artifact judges can query immediately via `relate -d store/clearthread.rl` or serve to AI agents via `relate serve --database store/clearthread.rl --mcp stdio --read-only`.
+  - `@relate/relate-wasm` (**in memory**, inside a dedicated Web Worker with `isWasmTrap` recovery) runs the exact same Cypher queries client-side with zero backend so an exporter's private CSV BOM never leaves their browser tab. **Honest codec note:** `.rl` files rely on the Parquet snapshot codec, which the WASM build omits (`JSON` codec only); therefore the browser deterministically seeds `:memory:` `RelateDb` from `web/public/seed.json` (verified by `web/public/seed.sha256`).
+  - `--snapshot-format markdown` (**directory vault** via `--export-vault`) writes `<Label>/<key>.md` notes with `[[Label/key]]` wikilinks that open natively in both Obsidian and `relate -d ./case-vault-out`.
+- **What the graph models:**
 
 ```cypher
-// Private BOM layer (synthetic scenarios or user CSV; never leaves the laptop)
+// Private BOM layer (pre-seeded demo batch or user CSV; never leaves the laptop)
 (:Shipment {id, dest_market})-[:CONTAINS]->(:PurchaseOrder {id, brand, qty_pcs})
 (:PurchaseOrder)-[:FOR_STYLE]->(:Style {id})-[:USES {kg_per_pc}]->(:Component {id, kind})
 (:Component)-[:SOURCED_FROM {kg}]->(:Lot {id, stage, process_type, kg_out, origin_claim})
@@ -48,52 +52,65 @@ ClearThread screens a purchase order's Bill of Materials (BOM) **100% offline on
 
 ---
 
-## Setup & Run (Fresh Clone, Zero API Keys)
+## Setup and run
 
-**Prerequisites:** Node.js `>= 22`, npm, and the `relate` CLI (`v1.5.0`).
+**Prerequisites:** Node.js `>= 22` and `npm` (optional: `relate` CLI `v1.5.0` for direct `.rl` / MCP inspection; zero API keys required).
 
+### Try in 60 seconds (No Install)
+Open **https://clearthread-eta.vercel.app/**:
+1. On `PO-CT-2041`, click **Confirm Match** on `Jinan Chuangjin Cotton Co` → watch the **5 real equity hops** (`51% → 100% → 51% → 100% → 100% = 26.01%`) + **1 dashed XPCC organ bridge** animate to XPCC (`DHS UFLPA` + `CBP WRO`).
+2. Click **Simulate Supplier Swap (What-If)** to test replacing the flagged lint supplier cleanly.
+3. Select `PO-CT-2042` (**41.2 t** carded yarn ÷ `0.85` = **48.5 t** lint required vs **28.0 t** declared → **20.5 t unexplained cotton**, `EVIDENCE_GAP`) and `PO-CT-2043` (`CLEAR`), or click **Show the Cypher** to run live Cypher against the in-browser `:memory:` WASM graph.
+
+### Run Locally from a Fresh Clone
 ```bash
 git clone https://github.com/dileepab/clearthread.git
 cd clearthread
 npm install
-```
-
-### 1. Browser App (60 seconds)
-```bash
 npm run dev
 ```
-Open the printed local URL:
-- Pick **Demo Batch (`po-batch.csv`)** or drop your own BOM CSV.
-- Click **Confirm Match** on `Jinan Chuangjin Cotton Co` → watch the **5 real equity hops** (`51% → 100% → 51% → 100% → 100% = 26.01%`) + **1 dashed XPCC organ bridge** animate to XPCC (`DHS UFLPA` + `CBP WRO`).
-- Inspect `PO-CT-2042` (**41.2 t** carded yarn ÷ `0.85` = **48.5 t** lint required vs **28.0 t** declared → **20.5 t unexplained cotton**, `EVIDENCE_GAP`) and `PO-CT-2043` (`CLEAR`).
-- Click **Show the Cypher** to inspect or execute live read-only Cypher inside the `:memory:` WASM worker.
 
-### 2. CLI Screening + P1 What-If & Markdown Case Export
+### CLI Screening, Transactional What-If & Relate Markdown Vault Export
 ```bash
-# Screen the 3-PO batch (shows NEEDS_REVIEW until confirmed)
+# Screen the 3-PO batch (stays NEEDS_REVIEW until candidate matches are confirmed)
 npx clearthread screen data/sample-boms/po-batch.csv
 
-# Screen with confirmed top candidate + P1 What-If (begin/rollback) + Markdown vault export
+# Confirm top candidate + run begin()/rollback() What-If swap + export Relate Markdown Vault
 npx clearthread screen data/sample-boms/po-batch.csv \
   --confirm-top \
   --what-if "PO-CT-2041:LOT-LINT-A1:Madurai Clean Cotton Ginners" \
   --export-vault ./case-vault-out
+
+# Query the exported Markdown Vault directly with Relate!
+relate --snapshot-format markdown --markdown-body-properties body -d ./case-vault-out \
+  "MATCH (po:PurchaseOrder)-[:HAS_SUPPLIER]->(s:Supplier) RETURN po.name, po.check_a_verdict, s.raw_name"
 ```
 
-### 3. Direct `relate -d store/clearthread.rl` Queries (Copy-Paste)
+### Direct `relate -d store/clearthread.rl` Queries (Copy-Paste)
 
-**1) Trace the real 5-hop Jinan Chuangjin Cotton (Shandong) → XPCC chain (~26.01% stake):**
+**1) Trace the real 5-hop Jinan Chuangjin Cotton (Shandong) → XPCC chain (`6` total hops, ~26.01% stake):**
 ```bash
 relate -d store/clearthread.rl "
-MATCH p = (e:LegalEntity {id: 'NK-2SNXYZD85AWv2cZMoyTRhW'})-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity)-[l:LISTED_ON]->(list:List)
+MATCH p = (e:LegalEntity {id: 'NK-2SNXYZD85AWv2cZMoyTRhW'})-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity)
+MATCH (top)-[:LISTED_ON]->(list:List)
 RETURN e.name AS entity, list.name AS list, length(p) AS total_hops,
        reduce(x = 1.0, r IN relationships(p) | x * coalesce(r.pct, 1.0)) AS effective_stake,
        [n IN nodes(p) | n.name] AS chain
-ORDER BY total_hops ASC
+ORDER BY total_hops ASC, list ASC
 "
 ```
 
-**2) Inspect all 22 derived XPCC division organ bridges:**
+**2) Trace pre-seeded demo `PO-CT-2041` end-to-end from PurchaseOrder to XPCC:**
+```bash
+relate -d store/clearthread.rl "
+MATCH (po:PurchaseOrder {id: 'PO-CT-2041'})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)
+      -[:CANDIDATE_MATCH {confirmed: true}]->(e:LegalEntity)
+MATCH p = (e)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity)-[:LISTED_ON]->(list:List)
+RETURN po.id, s.raw_name, e.name, top.name, list.name
+"
+```
+
+**3) Inspect all 22 derived XPCC division organ bridges:**
 ```bash
 relate -d store/clearthread.rl "
 MATCH (root:LegalEntity)-[b:SUBORDINATE_ORGAN_OF {derived: true}]->(xpcc:LegalEntity {id: 'NK-e6SjbjjwYFKG7edsDJucn4'})
@@ -102,7 +119,7 @@ ORDER BY root.name
 "
 ```
 
-**3) Search cotton/textile entities in the graph by pinyin (`mian ye`):**
+**4) Search cotton/textile entities in the graph by pinyin (`mian ye`):**
 ```bash
 relate -d store/clearthread.rl "
 MATCH (e:LegalEntity)
@@ -112,15 +129,15 @@ LIMIT 10
 "
 ```
 
-### 4. MCP Server (`.mcp.json`)
+### MCP Server (`.mcp.json`)
 ```bash
 relate serve --database store/clearthread.rl --mcp stdio --read-only
 ```
 
-### 5. Dual-Engine Tests & Deterministic Rebuild
+### Dual-Engine Tests & Deterministic Rebuild
 ```bash
 npm run typecheck
-npm test            # Dual-engine Vitest: @relate/relate (.rl) + @relate/relate-wasm (:memory: seed.json)
+npm test            # Dual-engine Vitest: @relate/relate (.rl) + @relate/relate-wasm (:memory: seed.json) + Markdown Vault
 npm run build       # Production Vite bundle -> web/dist
 npm run build:store # Rebuilds store/clearthread.rl & web/public/seed.json deterministically
 npm run fetch:data  # Refreshes raw DHS, CBP, and OpenSanctions C4ADS snapshots into data/raw/
@@ -128,11 +145,11 @@ npm run fetch:data  # Refreshes raw DHS, CBP, and OpenSanctions C4ADS snapshots 
 
 ---
 
-## Where the Data Lives
+## Where the data lives
 
 | Path | Contents |
 |---|---|
-| `store/clearthread.rl` | Committed single-file Relate graph (`3,032` entities, `2,891` equity edges, `22` XPCC bridges, `246` list edges) |
+| `store/clearthread.rl` | Committed single-file Relate graph (`3,032` entities, `2,891` equity edges, `22` XPCC bridges, `246` list edges + pre-seeded 3-PO demo batch) |
 | `store/manifest.json` | Deterministic build stats & `seed_sha256` verification |
 | `web/public/seed.json` & `seed.sha256` | JSON seed for the browser `:memory:` WASM worker |
 | `data/raw/` | Cached primary DHS UFLPA HTML, CBP WRO CSV, and OpenSanctions `c4ads_xinjiang` snapshot + `sources.meta.json` |
@@ -142,7 +159,7 @@ npm run fetch:data  # Refreshes raw DHS, CBP, and OpenSanctions C4ADS snapshots 
 
 ## Real vs. Synthetic Data, Bridge Disclosure & Licensing
 
-See [DATA_LICENSE.md](DATA_LICENSE.md) for full details. Application code is **MIT**; data is governed by its upstream licenses:
+See [DATA_LICENSE.md](DATA_LICENSE.md) for full details. Application code is **MIT** ([LICENSE](LICENSE)); data is governed by its upstream licenses:
 
 | Layer | Real or Synthetic | Source | License |
 |---|---|---|---|

@@ -27,8 +27,8 @@ Options:
   --confirm <supId=entId> Confirm a specific supplier->entity match (repeatable)
   --carded-yield <num>    Carded spinning yield (default: ${DEFAULT_YIELD_CONFIG.carded})
   --combed-yield <num>    Combed spinning yield (default: ${DEFAULT_YIELD_CONFIG.combed})
-  --what-if <po:lot:name> Run P1 transactional What-If supplier swap via Relate begin/rollback
-  --export-vault <dir>    Export investigation as Obsidian-readable Markdown vault (P1)
+  --what-if <po:lot:name> Simulate counterfactual supplier swap via Relate begin/rollback
+  --export-vault <dir>    Export investigation as a Relate Markdown Vault (Obsidian-compatible)
   --json                  Output structured JSON report
   -h, --help              Show this help
 `);
@@ -250,7 +250,7 @@ function main(): void {
 
     if (whatIfDiff) {
       console.log(
-        `[P1 What-If Transaction: ${whatIfDiff.transaction_mode}, rolled_back=${whatIfDiff.rolled_back}]`
+        `[What-If Supplier Swap: ${whatIfDiff.transaction_mode}, rolled_back=${whatIfDiff.rolled_back}]`
       );
       console.log(
         `  Lot ${whatIfDiff.lot_id}: "${whatIfDiff.original_supplier_name}" -> "${whatIfDiff.replacement_supplier_name}"`
@@ -266,7 +266,7 @@ function main(): void {
 
     if (vaultResult) {
       console.log(
-        `[P1 Markdown Vault Export] Wrote ${vaultResult.filesWritten.length} files to ${vaultResult.dir}`
+        `[Relate Markdown Vault Export] Wrote ${vaultResult.filesWritten.length} files to ${vaultResult.dir}`
       );
     }
   } finally {

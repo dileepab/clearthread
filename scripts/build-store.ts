@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Database } from "@relate/relate";
+import { buildBomGraphBatch, parseBomCsv } from "../src/domain/bom.js";
+import { createNodeRunner, loadBomBatch } from "../src/domain/engine.js";
 import { buildSearchName, normalizeName, toPinyin } from "../src/domain/normalize.js";
 import { XPCC_ENTITY_ID, XPCC_NAME_PREFIX } from "../src/domain/queries.js";
 import { seedNodeConnection } from "../src/domain/seed-loader.js";
@@ -562,6 +564,19 @@ function main(): void {
   const db = Database.open(rlPath);
   const conn = db.connect();
   const seedMs = seedNodeConnection(conn, payload);
+
+  // Pre-seed the default synthetic 3-PO demo batch (`po-batch.csv`, with SUP-JINAN confirmed)
+  // so read-only MCP (`relate serve -d store/clearthread.rl --mcp stdio --read-only`) and
+  // direct `relate -d store/clearthread.rl` queries can inspect both public entities and POs out of the box.
+  const demoCsv = fs.readFileSync(
+    path.join(ROOT, "data", "sample-boms", "po-batch.csv"),
+    "utf8"
+  );
+  const demoBatch = buildBomGraphBatch(parseBomCsv(demoCsv), payload.entities, {
+    confirmedPairs: [{ supplierId: "SUP-JINAN", entityId: "NK-2SNXYZD85AWv2cZMoyTRhW" }],
+  });
+  loadBomBatch(createNodeRunner(conn), demoBatch);
+
   db.checkpoint();
 
   const counts = conn
@@ -569,7 +584,8 @@ function main(): void {
       `MATCH (e:LegalEntity) WITH count(e) AS entities
        MATCH ()-[o:OWNED_BY]->() WITH entities, count(o) AS owned_by
        MATCH ()-[b:SUBORDINATE_ORGAN_OF]->() WITH entities, owned_by, count(b) AS organ_bridges
-       MATCH ()-[l:LISTED_ON]->() RETURN entities, owned_by, organ_bridges, count(l) AS listed_on`
+       MATCH ()-[l:LISTED_ON]->() WITH entities, owned_by, organ_bridges, count(l) AS listed_on
+       MATCH (po:PurchaseOrder) RETURN entities, owned_by, organ_bridges, listed_on, count(po) AS demo_pos`
     )
     .single();
 

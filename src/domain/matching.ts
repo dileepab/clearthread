@@ -52,11 +52,14 @@ function trigrams(s: string): Set<string> {
   return set;
 }
 
-function trigramDice(a: string, b: string): number {
+function trigramDiceSets(
+  a: string,
+  ta: Set<string>,
+  b: string,
+  tb: Set<string>
+): number {
   if (!a || !b) return 0;
   if (a === b) return 1;
-  const ta = trigrams(a);
-  const tb = trigrams(b);
   let hit = 0;
   for (const t of ta) {
     if (tb.has(t)) hit++;
@@ -70,6 +73,132 @@ function cleanCompact(s: string): string {
     .replace(/\s+/g, "");
 }
 
+interface PreparedQuery {
+  qNorm: string;
+  qPy: string;
+  qCompact: string;
+  qTrigrams: Set<string>;
+  qExpanded: string;
+  qExpandedTrigrams: Set<string>;
+  qTokenVariants: string[][];
+}
+
+interface PreparedVariant {
+  cand: string;
+  cCompact: string;
+  cTrigrams: Set<string>;
+  cTokenSet: Set<string>;
+  isPinyinCand: boolean;
+}
+
+interface PreparedEntity {
+  entity: SeedEntity;
+  variants: PreparedVariant[];
+}
+
+const ENTITY_INDEX_CACHE = new WeakMap<SeedEntity[], PreparedEntity[]>();
+const SINGLE_ENTITY_CACHE = new WeakMap<SeedEntity, PreparedEntity>();
+
+function prepareQuery(rawName: string): PreparedQuery | null {
+  const qNorm = normalizeName(rawName);
+  if (!qNorm) return null;
+  const hasHan = /[\u4e00-\u9fff]/.test(rawName);
+  const qPy = hasHan ? normalizeName(toPinyin(rawName)) : qNorm;
+  const qTokens = qNorm.split(" ").filter((t) => t && !NOISE_TOKENS.has(t));
+  const qCompact = cleanCompact(qPy || qNorm);
+  const qExpanded = qTokens
+    .flatMap((t) => EN_TO_ZH_PINYIN_GLOSS[t] ?? [t])
+    .join("");
+
+  return {
+    qNorm,
+    qPy,
+    qCompact,
+    qTrigrams: trigrams(qCompact),
+    qExpanded,
+    qExpandedTrigrams: trigrams(qExpanded),
+    qTokenVariants: qTokens.map((qt) => [qt, ...(EN_TO_ZH_PINYIN_GLOSS[qt] ?? [])]),
+  };
+}
+
+function prepareSingleEntity(entity: SeedEntity): PreparedEntity {
+  const cached = SINGLE_ENTITY_CACHE.get(entity);
+  if (cached) return cached;
+
+  const pinyinNorm = normalizeName(entity.name_pinyin);
+  const variants = entity.search_name
+    .split(" | ")
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((cand) => {
+      const cCompact = cleanCompact(cand);
+      const cTokens = cand.split(" ").filter((t) => t && !NOISE_TOKENS.has(t));
+      return {
+        cand,
+        cCompact,
+        cTrigrams: trigrams(cCompact),
+        cTokenSet: new Set(cTokens),
+        isPinyinCand: Boolean(pinyinNorm) && cand === pinyinNorm,
+      };
+    });
+
+  const prepared: PreparedEntity = { entity, variants };
+  SINGLE_ENTITY_CACHE.set(entity, prepared);
+  return prepared;
+}
+
+function getPreparedEntities(entities: SeedEntity[]): PreparedEntity[] {
+  let indexed = ENTITY_INDEX_CACHE.get(entities);
+  if (!indexed) {
+    indexed = entities.map(prepareSingleEntity);
+    ENTITY_INDEX_CACHE.set(entities, indexed);
+  }
+  return indexed;
+}
+
+function scorePrepared(
+  pq: PreparedQuery,
+  pe: PreparedEntity
+): { score: number; method: string } {
+  let bestScore = 0;
+  let bestMethod = "trigram";
+
+  for (const v of pe.variants) {
+    if (v.cand === pq.qNorm || (pq.qPy && v.cand === pq.qPy)) {
+      return { score: 1.0, method: "exact" };
+    }
+    const diceDirect = trigramDiceSets(
+      pq.qCompact,
+      pq.qTrigrams,
+      v.cCompact,
+      v.cTrigrams
+    );
+    const diceExpanded = trigramDiceSets(
+      pq.qExpanded,
+      pq.qExpandedTrigrams,
+      v.cCompact,
+      v.cTrigrams
+    );
+
+    let matchedTokens = 0;
+    for (const variants of pq.qTokenVariants) {
+      if (variants.some((tok) => v.cCompact.includes(tok) || v.cTokenSet.has(tok))) {
+        matchedTokens++;
+      }
+    }
+    const tokenRecall =
+      pq.qTokenVariants.length > 0 ? matchedTokens / pq.qTokenVariants.length : 0;
+    const score = Math.max(diceDirect, 0.55 * diceExpanded + 0.45 * tokenRecall);
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestMethod = v.isPinyinCand ? "pinyin+trigram" : "trigram";
+    }
+  }
+
+  return { score: Number(bestScore.toFixed(4)), method: bestMethod };
+}
+
 export interface ScoredEntityMatch {
   entity: SeedEntity;
   score: number;
@@ -80,52 +209,9 @@ export function scoreSupplierAgainstEntity(
   rawName: string,
   entity: SeedEntity
 ): { score: number; method: string } {
-  const qNorm = normalizeName(rawName);
-  if (!qNorm) return { score: 0, method: "trigram" };
-
-  const qPy = normalizeName(toPinyin(rawName));
-  const qTokens = qNorm.split(" ").filter((t) => t && !NOISE_TOKENS.has(t));
-  const qCompact = cleanCompact(qPy || qNorm);
-  const qExpanded = qTokens
-    .flatMap((t) => EN_TO_ZH_PINYIN_GLOSS[t] ?? [t])
-    .join("");
-
-  const candVariants = entity.search_name
-    .split(" | ")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const pinyinNorm = normalizeName(entity.name_pinyin);
-
-  let bestScore = 0;
-  let bestMethod = "trigram";
-
-  for (const cand of candVariants) {
-    if (cand === qNorm || (qPy && cand === qPy)) {
-      return { score: 1.0, method: "exact" };
-    }
-    const cTokens = cand.split(" ").filter((t) => t && !NOISE_TOKENS.has(t));
-    const cCompact = cleanCompact(cand);
-    const diceDirect = trigramDice(qCompact, cCompact);
-    const diceExpanded = trigramDice(qExpanded, cCompact);
-    const isPinyinCand = Boolean(pinyinNorm) && cand === pinyinNorm;
-
-    let matchedTokens = 0;
-    for (const qt of qTokens) {
-      const variants = [qt, ...(EN_TO_ZH_PINYIN_GLOSS[qt] ?? [])];
-      if (variants.some((v) => cCompact.includes(v) || cTokens.includes(v))) {
-        matchedTokens++;
-      }
-    }
-    const tokenRecall = qTokens.length > 0 ? matchedTokens / qTokens.length : 0;
-    const score = Math.max(diceDirect, 0.55 * diceExpanded + 0.45 * tokenRecall);
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestMethod = isPinyinCand ? "pinyin+trigram" : "trigram";
-    }
-  }
-
-  return { score: Number(bestScore.toFixed(4)), method: bestMethod };
+  const pq = prepareQuery(rawName);
+  if (!pq) return { score: 0, method: "trigram" };
+  return scorePrepared(pq, prepareSingleEntity(entity));
 }
 
 /**
@@ -139,12 +225,16 @@ export function findCandidateEntities(
 ): ScoredEntityMatch[] {
   const threshold = options.threshold ?? DEFAULT_MATCH_THRESHOLD;
   const limit = options.limit ?? 3;
+  const pq = prepareQuery(supplierName);
+  if (!pq) return [];
 
+  const preparedEntities = getPreparedEntities(entities);
   const matches: ScoredEntityMatch[] = [];
-  for (const entity of entities) {
-    const { score, method } = scoreSupplierAgainstEntity(supplierName, entity);
+
+  for (const pe of preparedEntities) {
+    const { score, method } = scorePrepared(pq, pe);
     if (score >= threshold) {
-      matches.push({ entity, score, method });
+      matches.push({ entity: pe.entity, score, method });
     }
   }
 

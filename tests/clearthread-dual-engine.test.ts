@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -166,7 +167,7 @@ describe("ClearThread Dual-Engine P0 + P1 Suite", () => {
       expect(listedReport.check_a_verdict).toBe("LISTED");
       expect(listedReport.exposure_paths[0].total_hops).toBe(0);
 
-      // P1 Markdown vault export
+      // P1 Relate Markdown Vault export (structured <Label>/<key>.md + queryable by `relate` CLI)
       loadBomBatch(
         runner,
         buildBomGraphBatch(parseBomCsv(batchCsv), seed.entities, { confirmAll: true })
@@ -174,10 +175,36 @@ describe("ClearThread Dual-Engine P0 + P1 Suite", () => {
       const reports = evaluateAllPos(runner);
       const vault = exportInvestigationVault(vaultDir, reports, seed.meta);
       expect(vault.filesWritten).toContain("README.md");
-      expect(vault.filesWritten).toContain("PO-CT-2041.md");
-      expect(fs.readFileSync(path.join(vaultDir, "PO-CT-2041.md"), "utf8")).toContain(
-        "XPCC_OWNERSHIP_EXPOSURE"
-      );
+      expect(vault.filesWritten).toContain("PurchaseOrder/PO-CT-2041.md");
+      expect(vault.filesWritten).toContain("LegalEntity/NK-2SNXYZD85AWv2cZMoyTRhW.md");
+      expect(
+        fs.readFileSync(path.join(vaultDir, "PurchaseOrder", "PO-CT-2041.md"), "utf8")
+      ).toContain("XPCC_OWNERSHIP_EXPOSURE");
+
+      // Verify `relate` CLI opens the exported Markdown Vault cleanly and traverses relationships
+      const relateBin = path.join(os.homedir(), ".local", "bin", "relate");
+      if (fs.existsSync(relateBin)) {
+        const rawOut = execFileSync(
+          relateBin,
+          [
+            "--json",
+            "--snapshot-format",
+            "markdown",
+            "--markdown-body-properties",
+            "body",
+            "-d",
+            vaultDir,
+            "MATCH (po:PurchaseOrder {name: 'PO-CT-2041'})-[:HAS_SUPPLIER]->(s:Supplier {name: 'SUP-JINAN'})-[:CONFIRMED_MATCH]->(e:LegalEntity) RETURN po.check_a_verdict AS verdict, e.display_name AS zh_name",
+          ],
+          { encoding: "utf8" }
+        );
+        const parsedVault = JSON.parse(rawOut) as {
+          data: Array<{ verdict: string; zh_name: string }>;
+        };
+        expect(parsedVault.data.length).toBeGreaterThanOrEqual(1);
+        expect(parsedVault.data[0].verdict).toBe("XPCC_OWNERSHIP_EXPOSURE");
+        expect(parsedVault.data[0].zh_name).toBe("济南创锦棉业有限公司");
+      }
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

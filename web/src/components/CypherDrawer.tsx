@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import {
   CHECK_A_EXPOSURE_CYPHER,
   CHECK_B_RECONCILE_CYPHER,
+  TRACE_ENTITY_EXPOSURE_CYPHER,
 } from "../../../src/domain/queries.js";
 
 interface CypherDrawerProps {
@@ -115,6 +116,22 @@ export const CypherDrawer: React.FC<CypherDrawerProps> = ({
             type="button"
             className="btn btn-secondary"
             onClick={() => {
+              const q = TRACE_ENTITY_EXPOSURE_CYPHER.replace(
+                "$entityId",
+                "'NK-2SNXYZD85AWv2cZMoyTRhW'"
+              );
+              setQueryText(q);
+              void executeQuery(TRACE_ENTITY_EXPOSURE_CYPHER, {
+                entityId: "NK-2SNXYZD85AWv2cZMoyTRhW",
+              });
+            }}
+          >
+            Direct 5-Hop Jinan → XPCC Trace
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => {
               const q = `MATCH (r:LegalEntity)-[b:SUBORDINATE_ORGAN_OF {derived: true}]->(xpcc:LegalEntity)\nRETURN r.id AS root_id, r.name AS xpcc_division, b.basis AS basis\nLIMIT 25`;
               setQueryText(q);
               void executeQuery(q);
@@ -155,6 +172,9 @@ export const CypherDrawer: React.FC<CypherDrawerProps> = ({
           <div className="cypher-results">
             <p className="muted small">
               Returned {result.rows.length} row(s) in {result.elapsedMs.toFixed(1)} ms
+              {result.rows.length === 0 && queryText.includes("CANDIDATE_MATCH")
+                ? " — Tip: confirm the candidate supplier match first, or click 'Direct 5-Hop Jinan → XPCC Trace' above."
+                : ""}
             </p>
             <pre role="region" aria-label="Cypher JSON results" tabIndex={0}>
               <code>{JSON.stringify(result.rows.slice(0, 15), null, 2)}</code>
