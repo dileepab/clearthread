@@ -2,7 +2,7 @@
 
 **Offline UFLPA forced-labour ownership & quantity reconciliation triage for SME apparel exporters — built on embedded Relate by Neo4j.**
 
-> **Live Demo:** https://dileepab.github.io/clearthread/ (GitHub Pages via [deploy-pages.yml](.github/workflows/deploy-pages.yml))  
+> **Live Demo:** https://clearthread-eta.vercel.app/ (static Vite + `:memory:` Relate WASM build)  
 > **Repository:** https://github.com/dileepab/clearthread  
 > **Disclaimer:** Triage aid over dated public snapshots. Not a legal determination.
 

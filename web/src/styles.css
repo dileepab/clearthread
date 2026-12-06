@@ -701,15 +701,16 @@ textarea {
 }
 
 .cypher-dialog {
-  margin-inline-start: auto;
-  margin-block: 0;
+  margin: 0 0 0 auto;
   border: 0;
   padding: 0;
   inline-size: min(680px, 94dvw);
+  max-inline-size: 100dvw;
   max-block-size: 100dvh;
   block-size: 100dvh;
   background: var(--surface);
   box-shadow: -8px 0 32px rgba(0, 0, 0, 0.22);
+  overflow-x: hidden;
 }
 
 .cypher-dialog::backdrop {
@@ -719,10 +720,12 @@ textarea {
 .cypher-sheet {
   padding: 1.25rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
   block-size: 100%;
   overflow-y: auto;
   align-content: start;
+  min-inline-size: 0;
 }
 
 .cypher-header {
@@ -730,6 +733,7 @@ textarea {
   justify-content: space-between;
   align-items: flex-start;
   gap: 1rem;
+  min-inline-size: 0;
 }
 
 .cypher-header h2 {
@@ -746,6 +750,7 @@ textarea {
 .cypher-editor {
   display: grid;
   gap: 0.45rem;
+  min-inline-size: 0;
 }
 
 .cypher-editor textarea {
@@ -756,6 +761,10 @@ textarea {
   font-size: 0.82rem;
 }
 
+.cypher-results {
+  min-inline-size: 0;
+}
+
 .cypher-results pre {
   background: #18181b;
   color: #f4f4f5;
@@ -763,6 +772,7 @@ textarea {
   border-radius: 8px;
   overflow: auto;
   max-block-size: 320px;
+  max-inline-size: 100%;
   font-size: 0.8rem;
 }
 
