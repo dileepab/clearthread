@@ -2,9 +2,14 @@ node_modules/
 dist/
 web/dist/
 .vercel/
+demo-output/
+.playwright-temp/
+*.mp4
+*.webm
 coverage/
 *.log
 .DS_Store
 IDEAS.md
 REVIEW_VERDICT.md
 WINNING_PLAN.md
+DEVPOST_SUBMISSION.md
