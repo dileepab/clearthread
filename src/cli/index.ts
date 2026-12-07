@@ -6,8 +6,11 @@ import { buildBomGraphBatch, parseBomCsv } from "../domain/bom.js";
 import {
   createNodeRunner,
   evaluateAllPos,
+  formatEffectiveStake,
+  groupExposurePaths,
   loadBomBatch,
   runWhatIfSupplierSwap,
+  screenSingleSupplier,
 } from "../domain/engine.js";
 import { DEFAULT_YIELD_CONFIG } from "../domain/reconcile.js";
 import type { SeedPayload, YieldConfig } from "../domain/types.js";
@@ -19,6 +22,7 @@ ClearThread CLI — Offline UFLPA Forced-Labour & Quantity Reconciliation Triage
 
 Usage:
   clearthread screen <bom.csv> [options]
+  clearthread lookup "<supplier name or entity id>" [options]
 
 Options:
   --store <path>          Relate .rl store path (default: store/clearthread.rl)
@@ -37,6 +41,7 @@ Options:
 function parseArgs(argv: string[]): {
   command: string;
   csvPath?: string;
+  rawTarget?: string;
   storePath: string;
   seedPath: string;
   confirmTop: boolean;
@@ -54,6 +59,7 @@ function parseArgs(argv: string[]): {
 
   const command = args.shift()!;
   let csvPath: string | undefined;
+  let rawTarget: string | undefined;
   let storePath = path.join(process.cwd(), "store", "clearthread.rl");
   let seedPath = path.join(process.cwd(), "web", "public", "seed.json");
   let confirmTop = false;
@@ -102,6 +108,7 @@ function parseArgs(argv: string[]): {
     } else if (tok === "--json") {
       json = true;
     } else if (!tok.startsWith("-") && !csvPath) {
+      rawTarget = tok;
       csvPath = path.resolve(tok);
     } else {
       throw new Error(`Unknown argument: ${tok}`);
@@ -111,6 +118,7 @@ function parseArgs(argv: string[]): {
   return {
     command,
     csvPath,
+    rawTarget,
     storePath,
     seedPath,
     confirmTop,
@@ -124,14 +132,8 @@ function parseArgs(argv: string[]): {
 
 function main(): void {
   const opts = parseArgs(process.argv.slice(2));
-  if (opts.command !== "screen") {
+  if (opts.command !== "screen" && opts.command !== "lookup") {
     throw new Error(`Unsupported command "${opts.command}". Run "clearthread --help".`);
-  }
-  if (!opts.csvPath) {
-    throw new Error("Missing <bom.csv> argument. Run \"clearthread --help\".");
-  }
-  if (!fs.existsSync(opts.csvPath)) {
-    throw new Error(`BOM CSV not found: ${opts.csvPath}`);
   }
   if (!fs.existsSync(opts.storePath)) {
     throw new Error(`Relate store not found: ${opts.storePath}`);
@@ -141,6 +143,63 @@ function main(): void {
   }
 
   const seedPayload = JSON.parse(fs.readFileSync(opts.seedPath, "utf8")) as SeedPayload;
+
+  if (opts.command === "lookup") {
+    const queryArg = (opts.rawTarget ?? "").trim();
+    if (!queryArg) {
+      throw new Error('Missing "<supplier name>" argument for lookup.');
+    }
+    const db = Database.open(opts.storePath);
+    const conn = db.connect();
+    const runner = createNodeRunner(conn);
+    const res = screenSingleSupplier(runner, seedPayload.entities, queryArg);
+    if (opts.json) {
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+    console.log(`ClearThread Single-Supplier Lookup: "${res.query}" (${res.elapsed_ms} ms)`);
+    if (res.candidates.length === 0) {
+      console.log("  Verdict: CLEAR (0 matching UFLPA / C4ADS entities above threshold)");
+      return;
+    }
+    for (const c of res.candidates) {
+      console.log(
+        `  Candidate: ${c.entity_name} (${c.entity_id}) [score=${c.score}, method=${c.method}] => ${c.verdict}`
+      );
+      const grouped = groupExposurePaths(c.exposure_paths);
+      if (grouped.length > 0) {
+        console.log(
+          `    Ownership Paths (${grouped.length} distinct path${grouped.length > 1 ? "s" : ""}):`
+        );
+        grouped.forEach((g, idx) => {
+          const p = g.primary;
+          const stakeStr = formatEffectiveStake(p.effective_stake, p.undisclosed_hops, {
+            ascii: true,
+          });
+          console.log(
+            `      Route ${idx + 1}/${grouped.length} [${g.listNames.join(" + ")}]: ${p.matched_entity_name} -> ${p.listed_entity_name} | equity_hops=${p.equity_hops}, organ_bridges=${p.organ_bridges}, effective_stake ${p.undisclosed_hops > 0 ? stakeStr : `=${stakeStr}`}`
+          );
+          for (const hop of p.hops) {
+            const label = hop.edge.derived
+              ? `SUBORDINATE_ORGAN_OF [derived: ${hop.edge.basis ?? "XPCC"}]`
+              : `OWNED_BY (${hop.edge.pct !== null ? `${(hop.edge.pct * 100).toFixed(1)}%` : "pct undisclosed"})`;
+            const scopeNote = hop.edge.scope_url ? ` | scope: ${hop.edge.scope_url}` : "";
+            console.log(
+              `        ${hop.from.name} --[${label}]--> ${hop.to.name} (${hop.edge.source_url}${scopeNote})`
+            );
+          }
+        });
+      }
+    }
+    return;
+  }
+
+  if (!opts.csvPath) {
+    throw new Error("Missing <bom.csv> argument. Run \"clearthread --help\".");
+  }
+  if (!fs.existsSync(opts.csvPath)) {
+    throw new Error(`BOM CSV not found: ${opts.csvPath}`);
+  }
   const csvText = fs.readFileSync(opts.csvPath, "utf8");
   const bomRows = parseBomCsv(csvText);
   const batch = buildBomGraphBatch(bomRows, seedPayload.entities, {
@@ -220,21 +279,30 @@ function main(): void {
       }
 
       if (r.exposure_paths.length > 0) {
-        console.log("  Confirmed Exposure Paths:");
-        for (const p of r.exposure_paths) {
-          const pctStr = (p.effective_stake * 100).toFixed(2);
+        const grouped = groupExposurePaths(r.exposure_paths);
+        console.log(
+          `  Confirmed Exposure Paths (${grouped.length} distinct ownership path${grouped.length > 1 ? "s" : ""}):`
+        );
+        grouped.forEach((g, idx) => {
+          const p = g.primary;
+          const stakeStr = formatEffectiveStake(p.effective_stake, p.undisclosed_hops, {
+            ascii: true,
+          });
+          const routeLabel =
+            grouped.length > 1 ? `Route ${idx + 1}/${grouped.length} ` : "";
           console.log(
-            `    * [${p.list_name}] "${p.supplier_name}" -> ${p.matched_entity_name} -> ${p.listed_entity_name} | equity_hops=${p.equity_hops}, organ_bridges=${p.organ_bridges}, effective_stake~=${pctStr}%`
+            `    * ${routeLabel}[${g.listNames.join(" + ")}] "${p.supplier_name}" -> ${p.matched_entity_name} -> ${p.listed_entity_name} | equity_hops=${p.equity_hops}, organ_bridges=${p.organ_bridges}, effective_stake ${p.undisclosed_hops > 0 ? stakeStr : `=${stakeStr}`}`
           );
           for (const hop of p.hops) {
             const label = hop.edge.derived
               ? `SUBORDINATE_ORGAN_OF [derived: ${hop.edge.basis ?? "XPCC"}]`
-              : `OWNED_BY (${hop.edge.pct !== null ? `${(hop.edge.pct * 100).toFixed(1)}%` : "pct unknown"})`;
+              : `OWNED_BY (${hop.edge.pct !== null ? `${(hop.edge.pct * 100).toFixed(1)}%` : "pct undisclosed"})`;
+            const scopeNote = hop.edge.scope_url ? ` | scope: ${hop.edge.scope_url}` : "";
             console.log(
-              `        ${hop.from.name} --[${label}]--> ${hop.to.name} (${hop.edge.source_url})`
+              `        ${hop.from.name} --[${label}]--> ${hop.to.name} (${hop.edge.source_url}${scopeNote})`
             );
           }
-        }
+        });
       }
 
       if (r.reconciliation_lots.length > 0) {

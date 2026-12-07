@@ -424,9 +424,16 @@ textarea {
   stroke-width: 1.5;
 }
 
+.svg-node.tone-bom .node-box {
+  fill: #e0f2fe;
+  stroke: #0369a1;
+  stroke-width: 1.6;
+}
+
 .svg-node.tone-supplier .node-box {
-  fill: #f0f9ff;
-  stroke: #0284c7;
+  fill: #ccfbf1;
+  stroke: #0f766e;
+  stroke-width: 1.8;
 }
 
 .svg-node.tone-xpcc .node-box,
@@ -459,6 +466,15 @@ textarea {
   stroke-width: 2.4;
 }
 
+.edge-bom {
+  stroke: #0369a1;
+}
+
+.edge-join {
+  stroke: #0f766e;
+  stroke-dasharray: 5 3;
+}
+
 .edge-solid {
   stroke: #b42318;
 }
@@ -473,12 +489,14 @@ textarea {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .edge-bom.edge-animated,
   .edge-solid.edge-animated {
     stroke-dasharray: 120;
     stroke-dashoffset: 120;
     animation: draw-edge 0.55s ease forwards;
     animation-delay: var(--hop-delay, 0ms);
   }
+  .edge-join.edge-animated,
   .edge-dashed.edge-animated {
     opacity: 0;
     animation: fade-edge 0.45s ease forwards;
@@ -507,9 +525,223 @@ textarea {
   stroke: #fca5a5;
 }
 
+.edge-pill-bom {
+  fill: #e0f2fe;
+  stroke: #7dd3fc;
+}
+
+.edge-pill-join {
+  fill: #ccfbf1;
+  stroke: #5eead4;
+}
+
 .edge-pill-derived {
   fill: #fffbeb;
   stroke: #fcd34d;
+}
+
+.lane-divider-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  fill: #0369a1;
+  letter-spacing: 0.05em;
+}
+
+.graph-header-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.route-switcher {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.btn-chip {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.28rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.btn-chip-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.legend-swatch {
+  display: inline-block;
+  inline-size: 12px;
+  block-size: 12px;
+  border-radius: 3px;
+  border: 1.5px solid transparent;
+}
+
+.swatch-bom {
+  background: #e0f2fe;
+  border-color: #0369a1;
+}
+
+.swatch-join {
+  background: #ccfbf1;
+  border-color: #0f766e;
+}
+
+.swatch-equity {
+  background: #ffffff;
+  border-color: #b42318;
+}
+
+.swatch-derived {
+  background: #fffbeb;
+  border-color: #b54708;
+}
+
+.swatch-listed {
+  background: #fef2f2;
+  border-color: #b42318;
+}
+
+.quick-screen-panel {
+  border-color: #99cbd4;
+  background: linear-gradient(180deg, #f5fbfc 0%, #ffffff 65%);
+}
+
+.quick-search-form {
+  margin: 0;
+}
+
+.quick-search-field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.quick-search-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.quick-search-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.quick-search-row input[type="search"] {
+  flex: 1 1 280px;
+  min-block-size: 42px;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid #767676;
+  border-radius: 7px;
+  font: inherit;
+  font-size: max(1rem, 1em);
+  background: #ffffff;
+  color: var(--text);
+}
+
+.try-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.try-chips-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.try-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: #ffffff;
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--text);
+}
+
+.try-chip:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: #eaf4f6;
+}
+
+.try-chip-active {
+  border-color: var(--accent);
+  background: #eaf4f6;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.try-chip-name {
+  font-weight: 700;
+}
+
+.try-chip-tag {
+  font-size: 0.73rem;
+  color: var(--muted);
+}
+
+.quick-results {
+  display: grid;
+  gap: 0.8rem;
+  padding-block-start: 0.4rem;
+  border-block-start: 1px solid var(--border);
+}
+
+.quick-results-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.86rem;
+}
+
+.quick-clear-card {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 8px;
+  background: var(--ok-bg);
+  border: 1px solid var(--ok-border);
+  color: var(--ok-fg);
+  font-size: 0.9rem;
+}
+
+.candidate-card-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(15, 76, 92, 0.14);
+}
+
+.quick-path-summary {
+  margin-block-start: 0.3rem;
+  color: var(--text);
 }
 
 .edge-pill-text {

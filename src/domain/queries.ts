@@ -74,7 +74,8 @@ export const SEED_STATEMENTS = {
       basis: row.basis,
       pct: 1.0,
       source: row.source,
-      source_url: row.source_url
+      source_url: row.source_url,
+      scope_url: row.scope_url
     }]->(xpcc)
   `,
   insertListedOnEdges: `
@@ -97,12 +98,14 @@ export const SEED_STATEMENTS = {
  * and XPCC organ bridges (0..7 hops) to a listed entity.
  */
 export const CHECK_A_EXPOSURE_CYPHER = `
-  MATCH (po:PurchaseOrder {id: $po})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)
-        -[m:CANDIDATE_MATCH {confirmed: true}]->(e:LegalEntity)
+  MATCH bom_path = (po:PurchaseOrder {id: $po})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)
+  MATCH (s)-[m:CANDIDATE_MATCH {confirmed: true}]->(e:LegalEntity)
   MATCH p = (e)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity)
   MATCH (top)-[l:LISTED_ON]->(list:List)
   RETURN s.id AS supplier_id,
          s.raw_name AS supplier_name,
+         m.score AS match_score,
+         m.method AS match_method,
          e.id AS matched_entity_id,
          e.name AS matched_entity_name,
          e.name_en AS matched_entity_en,
@@ -120,6 +123,8 @@ export const CHECK_A_EXPOSURE_CYPHER = `
          size([r IN relationships(p) WHERE type(r) = 'OWNED_BY']) AS equity_hops,
          size([r IN relationships(p) WHERE type(r) = 'SUBORDINATE_ORGAN_OF']) AS organ_bridges,
          any(r IN relationships(p) WHERE type(r) = 'OWNED_BY' AND r.pct IS NULL) AS has_unknown_pct,
+         size([r IN relationships(p) WHERE type(r) = 'OWNED_BY' AND r.pct IS NULL]) AS undisclosed_hops,
+         bom_path,
          p AS ownership_path
   ORDER BY total_hops ASC, effective_stake DESC, list_id ASC
 `;
@@ -200,8 +205,38 @@ export const TRACE_ENTITY_EXPOSURE_CYPHER = `
          length(p) AS total_hops,
          size([r IN relationships(p) WHERE type(r) = 'OWNED_BY']) AS equity_hops,
          size([r IN relationships(p) WHERE type(r) = 'SUBORDINATE_ORGAN_OF']) AS organ_bridges,
-         any(r IN relationships(p) WHERE type(r) = 'OWNED_BY' AND r.pct IS NULL) AS has_unknown_pct
+         any(r IN relationships(p) WHERE type(r) = 'OWNED_BY' AND r.pct IS NULL) AS has_unknown_pct,
+         size([r IN relationships(p) WHERE type(r) = 'OWNED_BY' AND r.pct IS NULL]) AS undisclosed_hops,
+         [n IN nodes(p) | n.name] AS chain
   ORDER BY total_hops ASC, list_id ASC
+`;
+
+/**
+ * Full path variant of direct entity exposure trace for Quick Supplier Screen graph rendering.
+ */
+export const TRACE_ENTITY_FULL_PATHS_CYPHER = `
+  MATCH p = (e:LegalEntity {id: $entityId})-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity)
+  MATCH (top)-[l:LISTED_ON]->(list:List)
+  RETURN e.id AS matched_entity_id,
+         e.name AS matched_entity_name,
+         e.name_en AS matched_entity_en,
+         e.name_pinyin AS matched_entity_pinyin,
+         e.address AS matched_entity_address,
+         top.id AS listed_entity_id,
+         top.name AS listed_entity_name,
+         list.id AS list_id,
+         list.name AS list_name,
+         l.source_url AS source_url,
+         l.effective_date AS effective_date,
+         l.fetched_at AS fetched_at,
+         reduce(x = 1.0, r IN relationships(p) | x * coalesce(r.pct, 1.0)) AS effective_stake,
+         length(p) AS total_hops,
+         size([r IN relationships(p) WHERE type(r) = 'OWNED_BY']) AS equity_hops,
+         size([r IN relationships(p) WHERE type(r) = 'SUBORDINATE_ORGAN_OF']) AS organ_bridges,
+         any(r IN relationships(p) WHERE type(r) = 'OWNED_BY' AND r.pct IS NULL) AS has_unknown_pct,
+         size([r IN relationships(p) WHERE type(r) = 'OWNED_BY' AND r.pct IS NULL]) AS undisclosed_hops,
+         p AS ownership_path
+  ORDER BY total_hops ASC, effective_stake DESC, list_id ASC
 `;
 
 export const CLEAR_BOM_OVERLAY_CYPHER = `

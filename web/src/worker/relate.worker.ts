@@ -9,6 +9,7 @@ import {
   loadBomBatch,
   rejectCandidateMatch,
   runWhatIfSupplierSwap,
+  screenSingleSupplier,
   type CypherRunner,
 } from "../../../src/domain/engine.js";
 import { DEFAULT_YIELD_CONFIG } from "../../../src/domain/reconcile.js";
@@ -17,6 +18,7 @@ import type {
   PoTriageReport,
   SeedMeta,
   SeedPayload,
+  SingleSupplierScreenResult,
   WhatIfDiffReport,
   YieldConfig,
 } from "../../../src/domain/types.js";
@@ -48,6 +50,11 @@ export type WorkerRequest =
       replacementName: string;
       replacementCountry?: string;
       yieldConfig?: YieldConfig;
+    }
+  | {
+      id: number;
+      type: "quickScreen";
+      query: string;
     };
 
 export type WorkerResponse =
@@ -78,6 +85,12 @@ export type WorkerResponse =
       ok: true;
       type: "whatIf";
       diff: WhatIfDiffReport;
+    }
+  | {
+      id: number;
+      ok: true;
+      type: "quickScreen";
+      result: SingleSupplierScreenResult;
     }
   | {
       id: number;
@@ -251,6 +264,22 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
         ok: true,
         type: "whatIf",
         diff,
+      };
+      self.postMessage(reply);
+      return;
+    }
+
+    if (req.type === "quickScreen") {
+      const result = screenSingleSupplier(
+        state.runner,
+        state.seed.entities,
+        req.query
+      );
+      const reply: WorkerResponse = {
+        id: req.id,
+        ok: true,
+        type: "quickScreen",
+        result,
       };
       self.postMessage(reply);
       return;

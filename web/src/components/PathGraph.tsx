@@ -1,10 +1,15 @@
-import React, { useId } from "react";
-import type { OwnershipPathMatch } from "../../../src/domain/types.js";
+import React, { useId, useState } from "react";
+import {
+  formatEffectiveStake,
+  groupExposurePaths,
+} from "../../../src/domain/engine.js";
+import type { BomPathHop, OwnershipPathMatch } from "../../../src/domain/types.js";
 
 interface PathGraphProps {
   paths: OwnershipPathMatch[];
   selectedHopIdx: number | null;
   onSelectHop: (idx: number | null) => void;
+  mode?: "po" | "quick-screen";
 }
 
 const CJK_CHAR_RE = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/;
@@ -32,47 +37,169 @@ function truncateVisual(text: string, maxUnits: number): string {
   return `${out}…`;
 }
 
+interface ChainNode {
+  key: string;
+  badge: string;
+  title: string;
+  subtitle: string;
+  fullTooltip: string;
+  tone: "bom" | "supplier" | "entity" | "xpcc" | "list";
+}
+
+interface ChainEdge {
+  label: string;
+  sublabel: string;
+  styleKind: "bom" | "join" | "equity" | "derived";
+  hopIndex: number | null;
+  sourceUrl?: string;
+}
+
+/**
+ * Compresses adjacent Style -> USES -> Component BOM hops into a single Garment Spec card
+ * so a standard 2-tier garment PO (PO -> Style/Component -> Yarn Lot -> Lint Lot -> Supplier)
+ * occupies exactly 5 cards in Row 1 before crossing into the Public Ownership Graph in Row 2.
+ */
+function buildBomChainPrefix(bomHops: BomPathHop[]): {
+  nodes: ChainNode[];
+  edges: ChainEdge[];
+} {
+  if (bomHops.length === 0) return { nodes: [], edges: [] };
+
+  const nodes: ChainNode[] = [];
+  const edges: ChainEdge[] = [];
+
+  const badgeForLabel = (label: string, subtitle: string): string => {
+    if (label === "PurchaseOrder") return "PRIVATE BOM · PO";
+    if (label === "Style") return "GARMENT STYLE";
+    if (label === "Component") return "BOM COMPONENT";
+    if (label === "Lot") {
+      if (subtitle.includes("yarn")) return "TIER-2 YARN LOT";
+      if (subtitle.includes("lint")) return "TIER-3 LINT LOT";
+      if (subtitle.includes("fabric")) return "TIER-1 FABRIC LOT";
+      return "BOM LOT";
+    }
+    return "BOM SUPPLIER";
+  };
+
+  let i = 0;
+  // Push starting BOM node (normally PurchaseOrder)
+  const first = bomHops[0].from;
+  nodes.push({
+    key: `bom-${first.label}-${first.id}`,
+    badge: badgeForLabel(first.label, first.subtitle),
+    title: first.title,
+    subtitle: first.subtitle,
+    fullTooltip: `${first.label}: ${first.title} (${first.subtitle})`,
+    tone: first.label === "Supplier" ? "supplier" : "bom",
+  });
+
+  while (i < bomHops.length) {
+    const cur = bomHops[i];
+    const next = bomHops[i + 1];
+
+    // Fold (:Style)-[:USES]->(:Component) into one clean card
+    if (
+      cur.to.label === "Style" &&
+      next &&
+      next.from.label === "Style" &&
+      next.to.label === "Component"
+    ) {
+      const mergedSub = `${next.to.subtitle} · ${next.edge.label}`;
+      nodes.push({
+        key: `bom-style-comp-${cur.to.id}-${next.to.id}`,
+        badge: "STYLE & FABRIC",
+        title: cur.to.title,
+        subtitle: mergedSub,
+        fullTooltip: `Style ${cur.to.title} / Component ${next.to.title} (${mergedSub})`,
+        tone: "bom",
+      });
+      edges.push({
+        label: next.edge.label,
+        sublabel: "FOR_STYLE",
+        styleKind: "bom",
+        hopIndex: null,
+      });
+      i += 2;
+      continue;
+    }
+
+    const isSupplier = cur.to.label === "Supplier";
+    nodes.push({
+      key: `bom-${cur.to.label}-${cur.to.id}-${i}`,
+      badge: badgeForLabel(cur.to.label, cur.to.subtitle),
+      title: cur.to.title,
+      subtitle: cur.to.subtitle,
+      fullTooltip: `${cur.to.label}: ${cur.to.title} (${cur.to.subtitle})`,
+      tone: isSupplier ? "supplier" : "bom",
+    });
+    edges.push({
+      label: cur.edge.label,
+      sublabel: cur.edge.sublabel,
+      styleKind: "bom",
+      hopIndex: null,
+    });
+    i += 1;
+  }
+
+  return { nodes, edges };
+}
+
 export const PathGraph: React.FC<PathGraphProps> = ({
   paths,
   selectedHopIdx,
   onSelectHop,
+  mode = "po",
 }) => {
   const titleId = useId();
   const markerPrefix = useId().replace(/:/g, "");
-  const primary = paths[0];
-  if (!primary) return null;
+  const [routeIdx, setRouteIdx] = useState(0);
 
-  const listLabels = Array.from(new Set(paths.map((p) => p.list_name))).join(" + ");
-  const stakePct = (primary.effective_stake * 100).toFixed(2);
+  const groupedRoutes = groupExposurePaths(paths);
+  if (groupedRoutes.length === 0) return null;
 
-  interface ChainNode {
-    key: string;
-    badge: string;
-    title: string;
-    subtitle: string;
-    fullTooltip: string;
-    tone: "supplier" | "entity" | "xpcc" | "list";
-  }
+  const safeIdx = Math.min(routeIdx, groupedRoutes.length - 1);
+  const activeGroup = groupedRoutes[safeIdx];
+  const primary = activeGroup.primary;
+  const listLabels = activeGroup.listNames.join(" + ");
 
-  interface ChainEdge {
-    label: string;
-    sublabel: string;
-    derived: boolean;
-    hopIndex: number | null;
-    sourceUrl?: string;
-  }
+  const stakeFullLabel = formatEffectiveStake(
+    primary.effective_stake,
+    primary.undisclosed_hops,
+    { includeDetail: true }
+  );
+  const stakeCompactLabel = formatEffectiveStake(
+    primary.effective_stake,
+    primary.undisclosed_hops,
+    { includeDetail: false }
+  );
 
-  const chainNodes: ChainNode[] = [
-    {
-      key: `sup-${primary.supplier_id}`,
-      badge: "BOM SUPPLIER",
-      title: primary.supplier_name,
-      subtitle: "Tier-3 Lint Invoice",
-      fullTooltip: `${primary.supplier_name} (Tier-3 Lint Supplier)`,
-      tone: "supplier",
-    },
-  ];
+  const chainNodes: ChainNode[] = [];
   const chainEdges: ChainEdge[] = [];
+
+  const bomPrefix = buildBomChainPrefix(primary.bom_hops ?? []);
+  if (bomPrefix.nodes.length > 0) {
+    chainNodes.push(...bomPrefix.nodes);
+    chainEdges.push(...bomPrefix.edges);
+  } else {
+    chainNodes.push({
+      key: `sup-${primary.supplier_id}`,
+      badge: mode === "quick-screen" ? "SEARCH QUERY" : "BOM SUPPLIER",
+      title: primary.supplier_name,
+      subtitle:
+        mode === "quick-screen" ? "Live Entity Lookup" : "Invoice Supplier",
+      fullTooltip: `${primary.supplier_name}`,
+      tone: "supplier",
+    });
+  }
+
+  const matchPctLabel =
+    typeof primary.match_score === "number"
+      ? `MATCH ${(primary.match_score * 100).toFixed(0)}%`
+      : "CONFIRMED";
+  const matchSubLabel =
+    mode === "quick-screen"
+      ? primary.match_method || "fuzzy match"
+      : "CANDIDATE_MATCH";
 
   if (primary.hops.length === 0) {
     const sub =
@@ -81,16 +208,16 @@ export const PathGraph: React.FC<PathGraphProps> = ({
       primary.matched_entity_id;
     chainNodes.push({
       key: `ent-${primary.matched_entity_id}`,
-      badge: "DIRECT MATCH",
+      badge: "DIRECT LISTED ENTITY",
       title: primary.matched_entity_name,
       subtitle: sub,
       fullTooltip: `${primary.matched_entity_name} (${sub})`,
       tone: "xpcc",
     });
     chainEdges.push({
-      label: "CONFIRMED",
-      sublabel: "direct match",
-      derived: false,
+      label: matchPctLabel,
+      sublabel: matchSubLabel,
+      styleKind: "join",
       hopIndex: null,
     });
   } else {
@@ -100,16 +227,16 @@ export const PathGraph: React.FC<PathGraphProps> = ({
           hop.from.name_pinyin || hop.from.name_en || hop.from.id;
         chainNodes.push({
           key: `ent-${hop.from.id}`,
-          badge: "MATCHED ENTITY",
+          badge: "PUBLIC ENTITY",
           title: hop.from.name,
           subtitle: fromSub,
           fullTooltip: `${hop.from.name}${hop.from.name_pinyin ? ` — ${hop.from.name_pinyin}` : ""}`,
           tone: "entity",
         });
         chainEdges.push({
-          label: "CONFIRMED",
-          sublabel: "user verified",
-          derived: false,
+          label: matchPctLabel,
+          sublabel: matchSubLabel,
+          styleKind: "join",
           hopIndex: null,
         });
       }
@@ -135,8 +262,12 @@ export const PathGraph: React.FC<PathGraphProps> = ({
           : hop.edge.pct !== null
             ? `${(hop.edge.pct * 100).toFixed(0)}%`
             : "?%",
-        sublabel: hop.edge.derived ? "derived: true" : "OWNED_BY",
-        derived: hop.edge.derived,
+        sublabel: hop.edge.derived
+          ? "derived: true"
+          : hop.edge.pct !== null
+            ? "OWNED_BY"
+            : "pct undisclosed",
+        styleKind: hop.edge.derived ? "derived" : "equity",
         hopIndex: idx,
         sourceUrl: hop.edge.source_url,
       });
@@ -147,28 +278,27 @@ export const PathGraph: React.FC<PathGraphProps> = ({
     key: "lists",
     badge: "FEDERAL LISTING",
     title: listLabels,
-    subtitle: `Effective stake ≈ ${stakePct}%`,
-    fullTooltip: `${listLabels} — Effective stake ≈ ${stakePct}%`,
+    subtitle: `Stake ${primary.undisclosed_hops > 0 ? stakeCompactLabel : `= ${stakeCompactLabel}`}`,
+    fullTooltip: `${listLabels} — Effective stake ${stakeFullLabel}`,
     tone: "list",
   });
   chainEdges.push({
     label: "LISTED_ON",
     sublabel: primary.effective_date || "Active",
-    derived: false,
+    styleKind: "equity",
     hopIndex: null,
     sourceUrl: primary.source_url,
   });
 
-  // Serpentine (boustrophedon) 2D grid layout: up to 5 cards per row so a 9-node
-  // 6-hop chain fits comfortably inside a single desktop viewport without horizontal cutoff.
+  // Serpentine 2D grid layout (5 cards per row)
   const maxCols = Math.min(5, chainNodes.length);
   const rows = Math.ceil(chainNodes.length / maxCols);
   const nodeWidth = 166;
   const nodeHeight = 76;
-  const gapX = 64;
+  const gapX = 76;
   const gapY = 78;
   const padX = 18;
-  const padY = 22;
+  const padY = 24;
 
   const totalWidth =
     padX * 2 + maxCols * nodeWidth + (maxCols - 1) * gapX;
@@ -184,48 +314,130 @@ export const PathGraph: React.FC<PathGraphProps> = ({
     return { x, y, row, col };
   }
 
+  const bomMarkerId = `${markerPrefix}-arrow-bom`;
+  const joinMarkerId = `${markerPrefix}-arrow-join`;
   const solidMarkerId = `${markerPrefix}-arrow-solid`;
   const dashedMarkerId = `${markerPrefix}-arrow-dashed`;
+
+  const hasFullBomPrefix = bomPrefix.nodes.length > 1;
 
   return (
     <section className="panel" aria-labelledby={titleId}>
       <div className="panel-header">
         <div>
           <h3 id={titleId}>
-            Ownership Exposure Path ({primary.equity_hops} equity hops +{" "}
-            {primary.organ_bridges} derived organ bridge)
+            {hasFullBomPrefix
+              ? `Connected Graph Traversal: Private BOM → Public Ownership (${primary.equity_hops} equity hops + ${primary.organ_bridges} organ bridge)`
+              : `Public Ownership Exposure Path (${primary.equity_hops} equity hops + ${primary.organ_bridges} derived organ bridge)`}
           </h3>
           <p className="muted">
-            Solid lines show documented equity (<code>:OWNED_BY</code>). Dashed lines
-            show documented XPCC division links (
-            <code>:SUBORDINATE_ORGAN_OF &#123;derived: true&#125;</code>). Click any hop
-            to inspect its source record.
+            {hasFullBomPrefix ? (
+              <>
+                One Cypher traversal joins your local exporter BOM (
+                <code>:PurchaseOrder → :Lot → :Supplier</code>) via{" "}
+                <code>:CANDIDATE_MATCH</code> to C4ADS equity (<code>:OWNED_BY</code>) and
+                XPCC organ bridges (<code>:SUBORDINATE_ORGAN_OF &#123;derived: true&#125;</code>).
+              </>
+            ) : (
+              <>
+                Solid red lines show documented equity (<code>:OWNED_BY</code>). Dashed
+                amber lines show XPCC division bridges (
+                <code>:SUBORDINATE_ORGAN_OF &#123;derived: true&#125;</code>). Click any
+                hop to verify its source record.
+              </>
+            )}
           </p>
         </div>
-        <div className="stake-pill" aria-label={`Effective stake ${stakePct} percent`}>
-          Effective stake ≈ {stakePct}%
-          {primary.has_unknown_pct ? " (contains unknown %)" : ""}
+
+        <div className="graph-header-right">
+          {groupedRoutes.length > 1 ? (
+            <div className="route-switcher" role="group" aria-label="Parallel ownership routes">
+              {groupedRoutes.map((g, idx) => (
+                <button
+                  key={g.routeKey}
+                  type="button"
+                  className={`btn-chip ${safeIdx === idx ? "btn-chip-active" : ""}`}
+                  aria-pressed={safeIdx === idx}
+                  onClick={() => {
+                    setRouteIdx(idx);
+                    onSelectHop(null);
+                  }}
+                >
+                  Path {idx + 1}/{groupedRoutes.length}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <div
+            className="stake-pill"
+            aria-label={`Effective stake ${stakeFullLabel}`}
+          >
+            Effective stake {primary.undisclosed_hops > 0 ? stakeFullLabel : `= ${stakeFullLabel}`}
+          </div>
         </div>
+      </div>
+
+      <div className="graph-legend" aria-hidden="true">
+        {hasFullBomPrefix ? (
+          <span className="legend-item">
+            <span className="legend-swatch swatch-bom" /> Private BOM (Local Only)
+          </span>
+        ) : null}
+        <span className="legend-item">
+          <span className="legend-swatch swatch-join" /> Cross-Script Entity Join
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch swatch-equity" /> Corporate Equity (:OWNED_BY)
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch swatch-derived" /> XPCC Organ Bridge (derived)
+        </span>
+        <span className="legend-item">
+          <span className="legend-swatch swatch-listed" /> DHS UFLPA / CBP WRO
+        </span>
       </div>
 
       <div
         className="graph-scroll"
         role="region"
-        aria-label="Ownership exposure diagram"
+        aria-label="Connected supply-chain and ownership exposure diagram"
         tabIndex={0}
       >
         <svg
           className="path-svg"
           role="img"
-          aria-label={`Ownership path from ${primary.supplier_name} through ${primary.equity_hops} equity hops and ${primary.organ_bridges} derived bridge to ${primary.listed_entity_name} on ${listLabels} with effective stake ${stakePct}%`}
+          aria-label={`Connected path for ${primary.supplier_name} through ${primary.equity_hops} equity hops and ${primary.organ_bridges} derived bridge to ${primary.listed_entity_name} on ${listLabels} with effective stake ${stakeFullLabel}`}
           viewBox={`0 0 ${totalWidth} ${totalHeight}`}
           width={totalWidth}
           height={totalHeight}
         >
           <title>
-            Ownership path from {primary.supplier_name} to {primary.listed_entity_name}
+            Connected supply-chain and ownership path from {primary.supplier_name} to{" "}
+            {primary.listed_entity_name}
           </title>
           <defs>
+            <marker
+              id={bomMarkerId}
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto"
+            >
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0369a1" />
+            </marker>
+            <marker
+              id={joinMarkerId}
+              viewBox="0 0 10 10"
+              refX="8"
+              refY="5"
+              markerWidth="6"
+              markerHeight="6"
+              orient="auto"
+            >
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#0f766e" />
+            </marker>
             <marker
               id={solidMarkerId}
               viewBox="0 0 10 10"
@@ -264,6 +476,29 @@ export const PathGraph: React.FC<PathGraphProps> = ({
             })}
           </defs>
 
+          {/* Subtle lane divider when Row 1 is the 5-node Private BOM prefix */}
+          {hasFullBomPrefix && bomPrefix.nodes.length === 5 && rows >= 2 ? (
+            <g aria-hidden="true">
+              <rect
+                x={8}
+                y={8}
+                width={totalWidth - 16}
+                height={nodeHeight + 30}
+                rx={10}
+                fill="#f0f9ff"
+                stroke="#bae6fd"
+                strokeDasharray="4 4"
+              />
+              <text
+                x={20}
+                y={nodeHeight + 53}
+                className="lane-divider-label"
+              >
+                PRIVATE EXPORTER BOM (ABOVE) ──▶ PUBLIC CORPORATE OWNERSHIP &amp; FEDERAL LISTS (BELOW)
+              </text>
+            </g>
+          ) : null}
+
           {chainEdges.map((edge, idx) => {
             const fromPos = nodeCoords(idx);
             const toPos = nodeCoords(idx + 1);
@@ -274,7 +509,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
             let midX: number;
             let pillY: number;
             let subY: number;
-            const pillW = 56;
+            const pillW = edge.label.length > 7 ? 74 : 58;
 
             if (sameRow && goingRight) {
               const x1 = fromPos.x + nodeWidth;
@@ -293,12 +528,11 @@ export const PathGraph: React.FC<PathGraphProps> = ({
               pillY = y - 26;
               subY = y + 18;
             } else {
-              // Vertical serpentine turn between rows
               const x = fromPos.x + nodeWidth / 2;
               const y1 = fromPos.y + nodeHeight;
               const y2 = toPos.y - 4;
               pathD = `M ${x} ${y1} L ${x} ${y2}`;
-              midX = x - 44;
+              midX = x - 50;
               pillY = (y1 + y2) / 2 - 11;
               subY = (y1 + y2) / 2 + 22;
             }
@@ -306,6 +540,33 @@ export const PathGraph: React.FC<PathGraphProps> = ({
             const isSelected =
               edge.hopIndex !== null && selectedHopIdx === edge.hopIndex;
             const isAnimated = idx > 0;
+
+            const lineClass =
+              edge.styleKind === "bom"
+                ? "edge-bom"
+                : edge.styleKind === "join"
+                  ? "edge-join"
+                  : edge.styleKind === "derived"
+                    ? "edge-dashed"
+                    : "edge-solid";
+
+            const pillClass =
+              edge.styleKind === "bom"
+                ? "edge-pill-bom"
+                : edge.styleKind === "join"
+                  ? "edge-pill-join"
+                  : edge.styleKind === "derived"
+                    ? "edge-pill-derived"
+                    : "edge-pill";
+
+            const markerId =
+              edge.styleKind === "bom"
+                ? bomMarkerId
+                : edge.styleKind === "join"
+                  ? joinMarkerId
+                  : edge.styleKind === "derived"
+                    ? dashedMarkerId
+                    : solidMarkerId;
 
             return (
               <g
@@ -321,13 +582,11 @@ export const PathGraph: React.FC<PathGraphProps> = ({
               >
                 <path
                   d={pathD}
-                  className={`edge-line ${
-                    edge.derived ? "edge-dashed" : "edge-solid"
-                  } ${isAnimated ? "edge-animated" : ""} ${
+                  className={`edge-line ${lineClass} ${isAnimated ? "edge-animated" : ""} ${
                     isSelected ? "edge-selected" : ""
                   }`}
-                  style={{ ["--hop-delay" as string]: `${idx * 110}ms` }}
-                  markerEnd={`url(#${edge.derived ? dashedMarkerId : solidMarkerId})`}
+                  style={{ ["--hop-delay" as string]: `${idx * 85}ms` }}
+                  markerEnd={`url(#${markerId})`}
                 />
                 <rect
                   x={midX - pillW / 2}
@@ -335,7 +594,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
                   width={pillW}
                   height={20}
                   rx={4}
-                  className={edge.derived ? "edge-pill-derived" : "edge-pill"}
+                  className={pillClass}
                 />
                 <text
                   x={midX}
@@ -390,57 +649,71 @@ export const PathGraph: React.FC<PathGraphProps> = ({
       </div>
 
       {/* Accessible hop-by-hop semantic breakdown */}
-      <ol className="hop-list">
-        {primary.hops.map((hop, idx) => {
-          const isSelected = selectedHopIdx === idx;
-          return (
-            <li
-              key={`${hop.from.id}-${hop.to.id}-${idx}`}
-              className={`hop-item ${isSelected ? "hop-item-selected" : ""}`}
-            >
-              <button
-                type="button"
-                className="hop-select-btn"
-                aria-pressed={isSelected}
-                onClick={() => onSelectHop(isSelected ? null : idx)}
+      {primary.hops.length > 0 ? (
+        <ol className="hop-list">
+          {primary.hops.map((hop, idx) => {
+            const isSelected = selectedHopIdx === idx;
+            return (
+              <li
+                key={`${hop.from.id}-${hop.to.id}-${idx}`}
+                className={`hop-item ${isSelected ? "hop-item-selected" : ""}`}
               >
-                <span className="hop-index">Hop {idx + 1}</span>
-                <span className="hop-names">
-                  <strong>{hop.from.name}</strong>
-                  {hop.from.name_pinyin ? ` (${hop.from.name_pinyin})` : ""} →{" "}
-                  <strong>{hop.to.name}</strong>
-                </span>
-                <span
-                  className={
-                    hop.edge.derived ? "tag tag-derived" : "tag tag-equity"
-                  }
+                <button
+                  type="button"
+                  className="hop-select-btn"
+                  aria-pressed={isSelected}
+                  onClick={() => onSelectHop(isSelected ? null : idx)}
                 >
-                  {hop.edge.derived
-                    ? "SUBORDINATE_ORGAN_OF (derived)"
-                    : hop.edge.pct !== null
-                      ? `OWNED_BY ${(hop.edge.pct * 100).toFixed(1)}%`
-                      : "OWNED_BY (?%)"}
-                </span>
-              </button>
-              {hop.from.address && idx === 0 ? (
-                <p className="hop-meta">Registered address: {hop.from.address}</p>
-              ) : null}
-              {hop.edge.source_url ? (
-                <p className="hop-meta">
-                  Source:{" "}
-                  <a
-                    href={hop.edge.source_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <span className="hop-index">Hop {idx + 1}</span>
+                  <span className="hop-names">
+                    <strong>{hop.from.name}</strong>
+                    {hop.from.name_pinyin ? ` (${hop.from.name_pinyin})` : ""} →{" "}
+                    <strong>{hop.to.name}</strong>
+                  </span>
+                  <span
+                    className={
+                      hop.edge.derived ? "tag tag-derived" : "tag tag-equity"
+                    }
                   >
-                    {hop.edge.source_url}
-                  </a>
-                </p>
-              ) : null}
-            </li>
-          );
-        })}
-      </ol>
+                    {hop.edge.derived
+                      ? "SUBORDINATE_ORGAN_OF (derived)"
+                      : hop.edge.pct !== null
+                        ? `OWNED_BY ${(hop.edge.pct * 100).toFixed(1)}%`
+                        : "OWNED_BY (pct undisclosed)"}
+                  </span>
+                </button>
+                {hop.from.address && idx === 0 ? (
+                  <p className="hop-meta">Registered address: {hop.from.address}</p>
+                ) : null}
+                {hop.edge.source_url ? (
+                  <p className="hop-meta">
+                    {hop.edge.derived ? "C4ADS Root Record: " : "C4ADS Ownership Record: "}
+                    <a
+                      href={hop.edge.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      {hop.edge.source_url}
+                    </a>
+                    {hop.edge.scope_url ? (
+                      <>
+                        {" · CBP WRO Scope: "}
+                        <a
+                          href={hop.edge.scope_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          Dec 2, 2020 XPCC Cotton Detention Order
+                        </a>
+                      </>
+                    ) : null}
+                  </p>
+                ) : null}
+              </li>
+            );
+          })}
+        </ol>
+      ) : null}
     </section>
   );
 };

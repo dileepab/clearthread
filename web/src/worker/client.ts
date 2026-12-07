@@ -2,6 +2,7 @@ import { isWasmTrap } from "@relate/relate-wasm/trap.js";
 import type {
   PoTriageReport,
   SeedMeta,
+  SingleSupplierScreenResult,
   WhatIfDiffReport,
   YieldConfig,
 } from "../../../src/domain/types.js";
@@ -233,6 +234,15 @@ export class RelateWorkerClient {
     });
     if (res.type !== "whatIf") throw new Error("Unexpected worker response");
     return res.diff;
+  }
+
+  async quickScreen(query: string): Promise<SingleSupplierScreenResult> {
+    const res = await this.sendWithTrapRecovery({
+      type: "quickScreen",
+      query,
+    });
+    if (res.type !== "quickScreen") throw new Error("Unexpected worker response");
+    return res.result;
   }
 
   dispose(): void {

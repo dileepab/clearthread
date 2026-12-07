@@ -4,6 +4,10 @@ import scenarioACsv from "@samples/a-hidden-ownership.csv?raw";
 import scenarioBCsv from "@samples/b-quantity-gap.csv?raw";
 import scenarioCCsv from "@samples/c-clean-control.csv?raw";
 import {
+  formatEffectiveStake,
+  groupExposurePaths,
+} from "../../src/domain/engine.js";
+import {
   CBP_XPCC_WRO_QUOTE,
   CBP_XPCC_WRO_URL,
 } from "../../src/domain/queries.js";
@@ -16,6 +20,7 @@ import type {
 } from "../../src/domain/types.js";
 import { CypherDrawer } from "./components/CypherDrawer.js";
 import { PathGraph } from "./components/PathGraph.js";
+import { QuickScreenPanel } from "./components/QuickScreenPanel.js";
 import { ReconciliationPanel } from "./components/ReconciliationPanel.js";
 import { RelateWorkerClient } from "./worker/client.js";
 
@@ -73,9 +78,14 @@ function verdictHumanNote(po: PoTriageReport): string {
     return "Direct UFLPA / CBP WRO entity match confirmed.";
   }
   if (po.check_a_verdict === "XPCC_OWNERSHIP_EXPOSURE") {
-    const primary = po.exposure_paths[0];
-    const stake = primary ? `${(primary.effective_stake * 100).toFixed(2)}%` : "";
-    return `XPCC ownership exposure traced across ${primary?.equity_hops ?? 0} real equity hops + ${primary?.organ_bridges ?? 0} derived organ bridge (effective stake ≈ ${stake}).`;
+    const grouped = groupExposurePaths(po.exposure_paths);
+    const primary = grouped[0]?.primary ?? po.exposure_paths[0];
+    const stake = primary
+      ? formatEffectiveStake(primary.effective_stake, primary.undisclosed_hops)
+      : "";
+    const pathCountNote =
+      grouped.length > 1 ? ` (${grouped.length} parallel routes)` : "";
+    return `XPCC ownership exposure traced across ${primary?.equity_hops ?? 0} real equity hops + ${primary?.organ_bridges ?? 0} derived organ bridge${pathCountNote} (effective stake ${primary && primary.undisclosed_hops > 0 ? stake : `= ${stake}`}).`;
   }
   if (po.check_a_verdict === "NEEDS_REVIEW") {
     return "Potential supplier alias found — awaiting your confirmation (never auto-accused).";
@@ -215,7 +225,7 @@ export const App: React.FC = () => {
       const diff = await client.runWhatIf({
         poId: po.po_id,
         lotId: targetLotId,
-        replacementName: "Madurai Clean Cotton Ginners Pvt Ltd",
+        replacementName: "Fictional Madurai Clean Ginners (Demo)",
         replacementCountry: "in",
         yieldConfig,
       });
@@ -349,6 +359,16 @@ export const App: React.FC = () => {
             </div>
           ) : null}
         </section>
+
+        {/* Quick Screen Any Supplier (No CSV required) */}
+        <QuickScreenPanel
+          ready={Boolean(meta)}
+          onQuickScreen={(query) => {
+            const client = clientRef.current;
+            if (!client) throw new Error("Relate WASM worker not ready");
+            return client.quickScreen(query);
+          }}
+        />
 
         {/* PO Selector / Summary Strip */}
         {reports.length > 0 ? (
@@ -508,9 +528,17 @@ export const App: React.FC = () => {
                       </strong>
                       <div className="whatif-grid">
                         <div>
-                          Before: <code>{whatIfDiff.before.check_a_verdict}</code> (stake ≈{" "}
+                          Before: <code>{whatIfDiff.before.check_a_verdict}</code> (stake{" "}
                           {whatIfDiff.before.effective_stake !== null
-                            ? `${(whatIfDiff.before.effective_stake * 100).toFixed(2)}%`
+                            ? whatIfDiff.before.undisclosed_hops > 0
+                              ? formatEffectiveStake(
+                                  whatIfDiff.before.effective_stake,
+                                  whatIfDiff.before.undisclosed_hops
+                                )
+                              : `= ${formatEffectiveStake(
+                                  whatIfDiff.before.effective_stake,
+                                  0
+                                )}`
                             : "—"}
                           )
                         </div>
@@ -551,8 +579,20 @@ export const App: React.FC = () => {
                         target="_blank"
                         rel="noopener noreferrer"
                       >
-                        Verify record
+                        Verify C4ADS record
                       </a>
+                      {activePo.exposure_paths[0].hops[selectedHopIdx].edge.scope_url ? (
+                        <>
+                          {" · "}
+                          <a
+                            href={activePo.exposure_paths[0].hops[selectedHopIdx].edge.scope_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            CBP WRO scope
+                          </a>
+                        </>
+                      ) : null}
                     </div>
                   ) : null}
                 </section>

@@ -1,8 +1,8 @@
 {
-  "seed_sha256": "b0c3fe0ddf2817088a8c2ad97b194fc3aa3d513e8020e8544febcbf066fe1218",
-  "seed_bytes": 2674362,
+  "seed_sha256": "46bde832d67381261ad376cc17f526940cb108a47b785ce83ae9d0d40624f1c4",
+  "seed_bytes": 2676020,
   "rl_bytes": 4653056,
-  "node_seed_ms": 210.6,
+  "node_seed_ms": 188.7,
   "meta": {
     "id": "clearthread-meta",
     "uflpa_fetched_at": "2026-12-05",

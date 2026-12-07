@@ -2,9 +2,16 @@
 
 **Offline UFLPA forced-labour ownership & quantity reconciliation triage for SME apparel exporters — built on embedded Relate by Neo4j.**
 
+[![Live Demo](https://img.shields.io/badge/Live_WASM_Demo-clearthread--eta.vercel.app-0f4c5c?style=flat-square)](https://clearthread-eta.vercel.app/)
+[![Relate by Neo4j](https://img.shields.io/badge/Relate_by_Neo4j-v1.5.0-018bff?style=flat-square)](https://github.com/neo4j/relate)
+[![Modes](https://img.shields.io/badge/Modes-.rl_%7C_:memory:_WASM_%7C_Markdown_Vault_%7C_MCP-0f766e?style=flat-square)](#how-it-uses-relate)
+[![License: MIT](https://img.shields.io/badge/Code_License-MIT-16a34a?style=flat-square)](LICENSE)
+
 > **Live Zero-Install Browser Demo:** https://clearthread-eta.vercel.app/ (static Vite + `:memory:` Relate WASM Web Worker)  
 > **Repository:** https://github.com/dileepab/clearthread  
 > **Disclaimer:** Triage aid over dated public snapshots. Not a legal determination.
+
+![ClearThread — Connected Private BOM to Public 5-Hop XPCC Ownership Traversal](docs/hero-connected-graph.png)
 
 ---
 
@@ -17,9 +24,9 @@ Two connected graph problems hide inside every purchase order:
 2. **Lot-level quantity reconciliation:** Even when named suppliers appear clean, CBP requires proving that declared upstream lint purchases physically account for finished yarn and fabric outputs after spinning waste (**quantity reconciliation**, never mixed "mass balance" allocation).
 
 ClearThread screens a purchase order's Bill of Materials (BOM) **100% offline on the user's laptop**:
-- **Check A — Ownership Exposure Trace (Cypher QPP):** Fuzzy-matches invoice suppliers using deterministic TypeScript **pinyin (`pinyin-pro`) + character trigram** scoring (never auto-accusing until the user confirms), then traverses `:OWNED_BY` equity chains + 22 documented `:SUBORDINATE_ORGAN_OF {derived: true}` XPCC division bridges via `->{0,7}` quantified path patterns with multiplicative effective stake (`reduce()`).
+- **Check A — Connected BOM-to-Ownership Exposure Trace (Cypher QPP):** Fuzzy-matches invoice suppliers using deterministic TypeScript **pinyin (`pinyin-pro`) + character trigram** scoring (never auto-accusing until the user confirms), then joins private BOM tiers (`:PurchaseOrder → :Style → :Component → :Lot → :Supplier`) directly into `:OWNED_BY` equity chains + 22 documented `:SUBORDINATE_ORGAN_OF {derived: true}` XPCC division bridges via `->{0,7}` quantified path patterns with multiplicative effective stake (`reduce()`), reporting rigorous upper bounds (`≤`) whenever an intermediate filing has an undisclosed equity `%`.
 - **Check B — Quantity Reconciliation (Graph Aggregation):** Compares `required_input_kg = SUM(kg_out) / process_yield` (carded spinning `0.85–0.90`, combed `0.75–0.80`) against declared upstream `:MADE_FROM {kg}` inputs to flag unexplained cotton gaps.
-- **Counterfactual What-If & Markdown Vault Export:** Simulates supplier swaps via Relate `begin() / rollback()` transactions and exports auditable case folders in Relate's native `--snapshot-format markdown` vault format.
+- **CSV-Free Quick Supplier Screen, Counterfactual What-If & Markdown Vault Export:** Lets analysts look up any Chinese/English/Pinyin company name without a CSV, simulates supplier swaps via Relate `begin() / rollback()` transactions, and exports auditable case folders in Relate's native `--snapshot-format markdown` vault format.
 
 ---
 
@@ -58,9 +65,9 @@ ClearThread screens a purchase order's Bill of Materials (BOM) **100% offline on
 
 ### Try in 60 seconds (No Install)
 Open **https://clearthread-eta.vercel.app/**:
-1. On `PO-CT-2041`, click **Confirm Match** on `Jinan Chuangjin Cotton Co` → watch the **5 real equity hops** (`51% → 100% → 51% → 100% → 100% = 26.01%`) + **1 dashed XPCC organ bridge** animate to XPCC (`DHS UFLPA` + `CBP WRO`).
-2. Click **Simulate Supplier Swap (What-If)** to test replacing the flagged lint supplier cleanly.
-3. Select `PO-CT-2042` (**41.2 t** carded yarn ÷ `0.85` = **48.5 t** lint required vs **28.0 t** declared → **20.5 t unexplained cotton**, `EVIDENCE_GAP`) and `PO-CT-2043` (`CLEAR`), or click **Show the Cypher** to run live Cypher against the in-browser `:memory:` WASM graph.
+1. On `PO-CT-2041`, click **Confirm Match** on `Jinan Chuangjin Cotton Co` → watch **one connected graph traversal** join the private BOM (`PO-CT-2041 → STYLE-TEE-01 → LOT-YARN-A1 → LOT-LINT-A1 → SUP-JINAN`) directly into **5 real equity hops** (`51% → 100% → 51% → 100% → 100% = 26.01%`) + **1 dashed XPCC organ bridge** to XPCC (`DHS UFLPA` + `CBP WRO`).
+2. Try **Quick Screen Any Supplier (No CSV Required)** at the top: click **Hangzhou Tianhe Cotton** (Zhejiang, ~3,900 km outside Xinjiang → 5 equity hops to XPCC), **Aksu Yongheng Cotton** (2 parallel paths, `≤ 51.26% (1 hop undisclosed %)` upper-bound stake), or **Huyanghe Huafu Hongsheng** (direct DHS UFLPA `LISTED`), or type any Chinese/Pinyin/English supplier name.
+3. Click **Simulate Supplier Swap (What-If)** on `PO-CT-2041`, inspect `PO-CT-2042` (**41.2 t** carded yarn ÷ `0.85` = **48.5 t** lint required vs **28.0 t** declared → **20.5 t unexplained cotton**, `EVIDENCE_GAP`) and `PO-CT-2043` (`CLEAR`), or click **Show the Cypher** to run live Cypher against `:memory:` Relate WASM.
 
 ### Run Locally from a Fresh Clone
 ```bash
@@ -70,15 +77,19 @@ npm install
 npm run dev
 ```
 
-### CLI Screening, Transactional What-If & Relate Markdown Vault Export
+### CLI Screening, Single-Supplier Lookup, Transactional What-If & Relate Markdown Vault Export
 ```bash
+# Ad-hoc single-supplier lookup (deduplicates parallel paths & reports <= upper bounds on undisclosed %)
+npx clearthread lookup "Aksu Yongheng Cotton Industry"
+npx clearthread lookup "Hangzhou Tianhe Cotton"
+
 # Screen the 3-PO batch (stays NEEDS_REVIEW until candidate matches are confirmed)
 npx clearthread screen data/sample-boms/po-batch.csv
 
 # Confirm top candidate + run begin()/rollback() What-If swap + export Relate Markdown Vault
 npx clearthread screen data/sample-boms/po-batch.csv \
   --confirm-top \
-  --what-if "PO-CT-2041:LOT-LINT-A1:Madurai Clean Cotton Ginners" \
+  --what-if "PO-CT-2041:LOT-LINT-A1:Fictional Madurai Clean Ginners (Demo)" \
   --export-vault ./case-vault-out
 
 # Query the exported Markdown Vault directly with Relate!
@@ -133,6 +144,16 @@ LIMIT 10
 ```bash
 relate serve --database store/clearthread.rl --mcp stdio --read-only
 ```
+Example agent MCP session over `store/clearthread.rl`:
+- **Prompt:** *"Which cotton companies registered outside Xinjiang in `clearthread.rl` trace to XPCC in 4 or more hops?"*
+- **MCP Cypher query:**
+  ```cypher
+  MATCH p = (e:LegalEntity)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{4,7}(xpcc:LegalEntity {id: 'NK-e6SjbjjwYFKG7edsDJucn4'})
+  WHERE e.address <> '' AND NOT e.address CONTAINS '新疆' AND (e.name CONTAINS '棉' OR e.sector CONTAINS '棉')
+  RETURN DISTINCT e.name AS company, e.address AS registered_address, min(length(p)) AS min_hops
+  ORDER BY min_hops DESC, company ASC LIMIT 5
+  ```
+- **Result:** Surfaces off-region subsidiaries such as `杭州天河棉花销售有限公司` (Hangzhou, Zhejiang — 6 total hops) and `济南创锦棉业有限公司` (Jinan FTZ, Shandong — 6 total hops).
 
 ### Dual-Engine Tests & Deterministic Rebuild
 ```bash

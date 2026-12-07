@@ -50,6 +50,7 @@ export interface SeedOrganBridge {
   basis: string;
   source: string;
   source_url: string;
+  scope_url: string;
 }
 
 export interface SeedListedOnEdge {
@@ -143,6 +144,26 @@ export interface OwnershipHopEdge {
   basis?: string;
   source: string;
   source_url: string;
+  scope_url?: string;
+}
+
+export interface BomPathNode {
+  label: "PurchaseOrder" | "Style" | "Component" | "Lot" | "Supplier";
+  id: string;
+  title: string;
+  subtitle: string;
+}
+
+export interface BomPathEdge {
+  type: string;
+  label: string;
+  sublabel: string;
+}
+
+export interface BomPathHop {
+  from: BomPathNode;
+  edge: BomPathEdge;
+  to: BomPathNode;
 }
 
 export interface OwnershipPathMatch {
@@ -165,6 +186,10 @@ export interface OwnershipPathMatch {
   equity_hops: number;
   organ_bridges: number;
   has_unknown_pct: boolean;
+  undisclosed_hops: number;
+  match_score?: number;
+  match_method?: string;
+  bom_hops?: BomPathHop[];
   hops: Array<{
     from: OwnershipHopNode;
     edge: OwnershipHopEdge;
@@ -228,14 +253,35 @@ export interface WhatIfDiffReport {
     check_a_verdict: VerdictTier;
     check_b_status: CheckBStatus;
     effective_stake: number | null;
+    undisclosed_hops: number;
     unexplained_kg: number;
   };
   after: {
     check_a_verdict: VerdictTier;
     check_b_status: CheckBStatus;
     effective_stake: number | null;
+    undisclosed_hops: number;
     unexplained_kg: number;
   };
   rolled_back: boolean;
   transaction_mode: "relate-begin-rollback" | "wasm-ephemeral-clone";
+}
+
+export interface SingleSupplierCandidateResult {
+  entity_id: string;
+  entity_name: string;
+  entity_name_en: string;
+  entity_name_pinyin: string;
+  entity_address: string;
+  entity_source: string;
+  score: number;
+  method: string;
+  verdict: "LISTED" | "XPCC_OWNERSHIP_EXPOSURE" | "CLEAR";
+  exposure_paths: OwnershipPathMatch[];
+}
+
+export interface SingleSupplierScreenResult {
+  query: string;
+  elapsed_ms: number;
+  candidates: SingleSupplierCandidateResult[];
 }

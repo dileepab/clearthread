@@ -5,7 +5,7 @@ import { Database } from "@relate/relate";
 import { buildBomGraphBatch, parseBomCsv } from "../src/domain/bom.js";
 import { createNodeRunner, loadBomBatch } from "../src/domain/engine.js";
 import { buildSearchName, normalizeName, toPinyin } from "../src/domain/normalize.js";
-import { XPCC_ENTITY_ID, XPCC_NAME_PREFIX } from "../src/domain/queries.js";
+import { CBP_XPCC_WRO_URL, XPCC_ENTITY_ID, XPCC_NAME_PREFIX } from "../src/domain/queries.js";
 import { seedNodeConnection } from "../src/domain/seed-loader.js";
 import type {
   SeedEntity,
@@ -369,9 +369,9 @@ function buildSeedPayload(): SeedPayload {
       root_id: rootId,
       xpcc_id: XPCC_ENTITY_ID,
       basis: "name prefix 新疆生产建设兵团 per C4ADS Long Shadows",
-      source: "ClearThread XPCC Division Bridge (per C4ADS Long Shadows)",
-      source_url:
-        "https://www.cbp.gov/newsroom/national-media-release/cbp-issues-detention-order-cotton-products-made-xinjiang-production",
+      source: "C4ADS Long Shadows (XPCC Division Root)",
+      source_url: `https://www.opensanctions.org/entities/${rootId}/`,
+      scope_url: CBP_XPCC_WRO_URL,
     });
   }
   if (organBridges.length !== 22) {

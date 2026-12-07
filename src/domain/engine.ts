@@ -1,6 +1,7 @@
 import type { Connection } from "@relate/relate";
 import type { RelateDb } from "@relate/relate-wasm";
 import { BOM_OVERLAY_STATEMENTS, type BomGraphBatch } from "./bom.js";
+import { findCandidateEntities } from "./matching.js";
 import {
   CHECK_A_CANDIDATES_CYPHER,
   CHECK_A_EXPOSURE_CYPHER,
@@ -10,6 +11,7 @@ import {
   LIST_POS_CYPHER,
   PO_SUPPLIERS_CYPHER,
   REJECT_MATCH_CYPHER,
+  TRACE_ENTITY_FULL_PATHS_CYPHER,
 } from "./queries.js";
 import {
   DEFAULT_YIELD_CONFIG,
@@ -17,11 +19,17 @@ import {
   type RawReconcileRow,
 } from "./reconcile.js";
 import type {
+  BomPathEdge,
+  BomPathHop,
+  BomPathNode,
   CandidateMatchItem,
   OwnershipHopEdge,
   OwnershipHopNode,
   OwnershipPathMatch,
   PoTriageReport,
+  SeedEntity,
+  SingleSupplierCandidateResult,
+  SingleSupplierScreenResult,
   VerdictTier,
   WhatIfDiffReport,
   YieldConfig,
@@ -75,6 +83,166 @@ export function createWasmRunner(db: RelateDb): CypherRunner {
       return parsed.rows ?? [];
     },
   };
+}
+
+export function formatEffectiveStake(
+  stake: number,
+  undisclosedHops: number,
+  options: { ascii?: boolean; includeDetail?: boolean } = {}
+): string {
+  const pct = `${(stake * 100).toFixed(2)}%`;
+  if (undisclosedHops > 0) {
+    const prefix = options.ascii ? "<= " : "≤ ";
+    const detail =
+      options.includeDetail !== false
+        ? ` (${undisclosedHops} hop${undisclosedHops > 1 ? "s" : ""} undisclosed %)`
+        : "";
+    return `${prefix}${pct}${detail}`;
+  }
+  return pct;
+}
+
+export interface GroupedExposureRoute {
+  routeKey: string;
+  primary: OwnershipPathMatch;
+  listNames: string[];
+  listIds: string[];
+}
+
+export function groupExposurePaths(
+  paths: OwnershipPathMatch[]
+): GroupedExposureRoute[] {
+  const map = new Map<string, GroupedExposureRoute>();
+  for (const p of paths) {
+    const routeKey = [
+      p.supplier_id,
+      p.matched_entity_id,
+      ...p.hops.map((h) => `${h.edge.type}:${h.to.id}`),
+      p.listed_entity_id,
+    ].join("->");
+    const existing = map.get(routeKey);
+    if (existing) {
+      if (!existing.listNames.includes(p.list_name)) {
+        existing.listNames.push(p.list_name);
+      }
+      if (!existing.listIds.includes(p.list_id)) {
+        existing.listIds.push(p.list_id);
+      }
+    } else {
+      map.set(routeKey, {
+        routeKey,
+        primary: p,
+        listNames: [p.list_name],
+        listIds: [p.list_id],
+      });
+    }
+  }
+  for (const g of map.values()) {
+    g.listNames.sort((a, b) => b.localeCompare(a)); // DHS UFLPA before CBP WRO
+    g.listIds.sort((a, b) => b.localeCompare(a));
+  }
+  return Array.from(map.values());
+}
+
+function parseBomNode(item: {
+  labels?: string[];
+  properties?: Record<string, unknown>;
+}): BomPathNode {
+  const labels = item.labels ?? [];
+  const p = item.properties ?? {};
+  const id = String(p.id ?? "");
+  if (labels.includes("PurchaseOrder")) {
+    const pcs = Number(p.qty_pcs ?? 0);
+    return {
+      label: "PurchaseOrder",
+      id,
+      title: id,
+      subtitle: `${pcs > 0 ? `${pcs.toLocaleString()} pcs · ` : ""}${String(p.brand ?? "Exporter PO")}`,
+    };
+  }
+  if (labels.includes("Style")) {
+    return {
+      label: "Style",
+      id,
+      title: id,
+      subtitle: "Garment Style",
+    };
+  }
+  if (labels.includes("Component")) {
+    return {
+      label: "Component",
+      id,
+      title: id,
+      subtitle: String(p.kind ?? "cotton_component"),
+    };
+  }
+  if (labels.includes("Lot")) {
+    const kg = Number(p.kg_out ?? 0);
+    const stage = String(p.stage ?? "lot");
+    const claim = String(p.origin_claim ?? "");
+    return {
+      label: "Lot",
+      id,
+      title: id,
+      subtitle: `${kg.toLocaleString()} kg ${stage}${claim ? ` · ${claim}` : ""}`,
+    };
+  }
+  return {
+    label: "Supplier",
+    id,
+    title: String(p.raw_name ?? id),
+    subtitle: `BOM Invoice (${String(p.country ?? "").toUpperCase() || "—"})`,
+  };
+}
+
+function parseBomEdge(item: {
+  type?: string;
+  properties?: Record<string, unknown>;
+}): BomPathEdge {
+  const type = String(item.type ?? "LINK");
+  const p = item.properties ?? {};
+  if (type === "USES" && typeof p.kg_per_pc === "number") {
+    return { type, label: `${p.kg_per_pc} kg/pc`, sublabel: "USES" };
+  }
+  if ((type === "SOURCED_FROM" || type === "MADE_FROM") && typeof p.kg === "number") {
+    return { type, label: `${Number(p.kg).toLocaleString()} kg`, sublabel: type };
+  }
+  if (type === "FOR_STYLE") {
+    return { type, label: "STYLE", sublabel: "FOR_STYLE" };
+  }
+  if (type === "PRODUCED_BY") {
+    return { type, label: "SUPPLIER", sublabel: "PRODUCED_BY" };
+  }
+  return { type, label: type, sublabel: "" };
+}
+
+function parseBomPathItems(rawBomPath: unknown): BomPathHop[] {
+  if (!Array.isArray(rawBomPath)) return [];
+  const items = rawBomPath as Array<{
+    kind: string;
+    labels?: string[];
+    type?: string;
+    properties?: Record<string, unknown>;
+  }>;
+  const hops: BomPathHop[] = [];
+  for (let i = 0; i + 2 < items.length; i += 2) {
+    const fromItem = items[i];
+    const relItem = items[i + 1];
+    const toItem = items[i + 2];
+    if (
+      fromItem?.kind !== "node" ||
+      relItem?.kind !== "relationship" ||
+      toItem?.kind !== "node"
+    ) {
+      continue;
+    }
+    hops.push({
+      from: parseBomNode(fromItem),
+      edge: parseBomEdge(relItem),
+      to: parseBomNode(toItem),
+    });
+  }
+  return hops;
 }
 
 function parseOwnershipPathItems(
@@ -133,6 +301,7 @@ function parseOwnershipPathItems(
       basis: typeof rp.basis === "string" ? rp.basis : undefined,
       source: String(rp.source ?? ""),
       source_url: String(rp.source_url ?? ""),
+      scope_url: typeof rp.scope_url === "string" ? rp.scope_url : undefined,
     };
     hops.push({ from: fromNode, edge, to: toNode });
   }
@@ -263,6 +432,12 @@ export function evaluatePoTriage(
     equity_hops: Number(row.equity_hops ?? 0),
     organ_bridges: Number(row.organ_bridges ?? 0),
     has_unknown_pct: Boolean(row.has_unknown_pct),
+    undisclosed_hops: Number(
+      row.undisclosed_hops ?? (row.has_unknown_pct ? 1 : 0)
+    ),
+    match_score: typeof row.match_score === "number" ? row.match_score : undefined,
+    match_method: typeof row.match_method === "string" ? row.match_method : undefined,
+    bom_hops: parseBomPathItems(row.bom_path),
     hops: parseOwnershipPathItems(row.ownership_path),
   }));
 
@@ -455,15 +630,115 @@ export function runWhatIfSupplierSwap(
       check_a_verdict: beforeReport.check_a_verdict,
       check_b_status: beforeReport.check_b_status,
       effective_stake: beforeReport.exposure_paths[0]?.effective_stake ?? null,
+      undisclosed_hops: beforeReport.exposure_paths[0]?.undisclosed_hops ?? 0,
       unexplained_kg: beforeReport.total_unexplained_kg,
     },
     after: {
       check_a_verdict: afterReport.check_a_verdict,
       check_b_status: afterReport.check_b_status,
       effective_stake: afterReport.exposure_paths[0]?.effective_stake ?? null,
+      undisclosed_hops: afterReport.exposure_paths[0]?.undisclosed_hops ?? 0,
       unexplained_kg: afterReport.total_unexplained_kg,
     },
     rolled_back: rolledBack,
     transaction_mode: transactionMode,
+  };
+}
+
+/**
+ * Screens an ad-hoc supplier name or entity ID directly against the public Relate graph
+ * without requiring a CSV upload or mutating the loaded BOM overlay.
+ */
+export function screenSingleSupplier(
+  runner: CypherRunner,
+  entities: SeedEntity[],
+  rawQuery: string,
+  options: { threshold?: number; limit?: number } = {}
+): SingleSupplierScreenResult {
+  const t0 = performance.now();
+  const trimmed = rawQuery.trim();
+  if (!trimmed) {
+    return { query: "", elapsed_ms: 0, candidates: [] };
+  }
+
+  const exactById = entities.find(
+    (e) => e.id.toLowerCase() === trimmed.toLowerCase()
+  );
+  const fuzzyHits = findCandidateEntities(trimmed, entities, {
+    threshold: options.threshold,
+    limit: options.limit ?? 3,
+  });
+
+  const merged = exactById
+    ? [
+        { entity: exactById, score: 1.0, method: "entity_id" },
+        ...fuzzyHits.filter((h) => h.entity.id !== exactById.id),
+      ].slice(0, options.limit ?? 3)
+    : fuzzyHits;
+
+  const candidates: SingleSupplierCandidateResult[] = merged.map((hit) => {
+    const rows = runner.query<Record<string, unknown>>(
+      TRACE_ENTITY_FULL_PATHS_CYPHER,
+      { entityId: hit.entity.id }
+    );
+    const exposurePaths: OwnershipPathMatch[] = rows.map((row) => ({
+      supplier_id: "QUICK-SCREEN",
+      supplier_name: trimmed,
+      matched_entity_id: String(row.matched_entity_id ?? hit.entity.id),
+      matched_entity_name: String(row.matched_entity_name ?? hit.entity.name),
+      matched_entity_en: String(row.matched_entity_en ?? hit.entity.name_en),
+      matched_entity_pinyin: String(
+        row.matched_entity_pinyin ?? hit.entity.name_pinyin
+      ),
+      matched_entity_address: String(
+        row.matched_entity_address ?? hit.entity.address
+      ),
+      listed_entity_id: String(row.listed_entity_id ?? ""),
+      listed_entity_name: String(row.listed_entity_name ?? ""),
+      list_id: String(row.list_id ?? ""),
+      list_name: String(row.list_name ?? ""),
+      source_url: String(row.source_url ?? ""),
+      effective_date: String(row.effective_date ?? ""),
+      fetched_at: String(row.fetched_at ?? ""),
+      effective_stake: Number(row.effective_stake ?? 1),
+      total_hops: Number(row.total_hops ?? 0),
+      equity_hops: Number(row.equity_hops ?? 0),
+      organ_bridges: Number(row.organ_bridges ?? 0),
+      has_unknown_pct: Boolean(row.has_unknown_pct),
+      undisclosed_hops: Number(
+        row.undisclosed_hops ?? (row.has_unknown_pct ? 1 : 0)
+      ),
+      match_score: hit.score,
+      match_method: hit.method,
+      bom_hops: [],
+      hops: parseOwnershipPathItems(row.ownership_path),
+    }));
+
+    const verdict: SingleSupplierCandidateResult["verdict"] = exposurePaths.some(
+      (p) => p.total_hops === 0
+    )
+      ? "LISTED"
+      : exposurePaths.length > 0
+        ? "XPCC_OWNERSHIP_EXPOSURE"
+        : "CLEAR";
+
+    return {
+      entity_id: hit.entity.id,
+      entity_name: hit.entity.name,
+      entity_name_en: hit.entity.name_en,
+      entity_name_pinyin: hit.entity.name_pinyin,
+      entity_address: hit.entity.address,
+      entity_source: hit.entity.source,
+      score: hit.score,
+      method: hit.method,
+      verdict,
+      exposure_paths: exposurePaths,
+    };
+  });
+
+  return {
+    query: trimmed,
+    elapsed_ms: Number((performance.now() - t0).toFixed(2)),
+    candidates,
   };
 }

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { formatEffectiveStake, groupExposurePaths } from "./engine.js";
 import type { PoTriageReport, SeedMeta } from "./types.js";
 
 function sanitizeSlug(id: string): string {
@@ -147,8 +148,8 @@ export function exportInvestigationVault(
       name_pinyin: string;
       address: string;
       is_xpcc_root: boolean;
-      ownedBy: Map<string, { target: string; pct: number; source: string; source_url: string }>;
-      organOf: Map<string, { target: string; derived: boolean; basis: string; source_url: string }>;
+      ownedBy: Map<string, { target: string; pct: number | null; source: string; source_url: string }>;
+      organOf: Map<string, { target: string; derived: boolean; basis: string; source_url: string; scope_url?: string }>;
     }
   >();
 
@@ -230,11 +231,12 @@ export function exportInvestigationVault(
             derived: true,
             basis: hop.edge.basis ?? "XPCC administrative organ",
             source_url: hop.edge.source_url,
+            scope_url: hop.edge.scope_url,
           });
         } else {
           fromEntry.ownedBy.set(toKey, {
             target: `[[LegalEntity/${toKey}]]`,
-            pct: hop.edge.pct ?? 1,
+            pct: hop.edge.pct,
             source: hop.edge.source,
             source_url: hop.edge.source_url,
           });
@@ -264,11 +266,13 @@ export function exportInvestigationVault(
     ];
 
     if (r.exposure_paths.length > 0) {
+      const grouped = groupExposurePaths(r.exposure_paths);
       bodyLines.push("", "## Confirmed Ownership Exposure Paths");
-      for (const p of r.exposure_paths) {
-        const pct = (p.effective_stake * 100).toFixed(2);
+      for (const g of grouped) {
+        const p = g.primary;
+        const stakeLabel = formatEffectiveStake(p.effective_stake, p.undisclosed_hops);
         bodyLines.push(
-          `- **${p.list_name}** via [[LegalEntity/${sanitizeSlug(p.matched_entity_id)}]] -> [[LegalEntity/${sanitizeSlug(p.listed_entity_id)}]] (${p.equity_hops} equity hops, ${p.organ_bridges} derived organ bridge, effective stake ~${pct}%)`
+          `- **${g.listNames.join(" + ")}** via [[LegalEntity/${sanitizeSlug(p.matched_entity_id)}]] -> [[LegalEntity/${sanitizeSlug(p.listed_entity_id)}]] (${p.equity_hops} equity hops, ${p.organ_bridges} derived organ bridge, effective stake ${stakeLabel})`
         );
       }
     }
@@ -374,11 +378,11 @@ export function exportInvestigationVault(
           ent.address ? `- **Address:** ${ent.address}` : "",
           ...Array.from(ent.ownedBy.values()).map(
             (o) =>
-              `- **Owned By:** ${o.target} (${(o.pct * 100).toFixed(1)}% · [source](${o.source_url}))`
+              `- **Owned By:** ${o.target} (${o.pct !== null ? `${(o.pct * 100).toFixed(1)}%` : "undisclosed %"} · [source](${o.source_url}))`
           ),
           ...Array.from(ent.organOf.values()).map(
             (b) =>
-              `- **Subordinate Organ Of:** ${b.target} (${b.basis} · [source](${b.source_url}))`
+              `- **Subordinate Organ Of:** ${b.target} (${b.basis} · [C4ADS record](${b.source_url})${b.scope_url ? ` · [CBP WRO scope](${b.scope_url})` : ""})`
           ),
         ]
           .filter(Boolean)

@@ -12,11 +12,15 @@ import {
   createNodeRunner,
   createWasmRunner,
   evaluateAllPos,
+  formatEffectiveStake,
+  groupExposurePaths,
   loadBomBatch,
   runWhatIfSupplierSwap,
+  screenSingleSupplier,
   type CypherRunner,
 } from "../src/domain/engine.js";
 import { findCandidateEntities } from "../src/domain/matching.js";
+import { CBP_XPCC_WRO_URL } from "../src/domain/queries.js";
 import { seedWasmDb } from "../src/domain/seed-loader.js";
 import type { SeedPayload } from "../src/domain/types.js";
 import { exportInvestigationVault } from "../src/domain/vault-export.js";
@@ -81,14 +85,28 @@ function assertBatchScenarios(
   expect(po1After.check_a_verdict).toBe("XPCC_OWNERSHIP_EXPOSURE");
   expect(po1After.unconfirmed_candidates).toHaveLength(0);
   expect(po1After.exposure_paths).toHaveLength(2); // DHS UFLPA + CBP WRO
+  const groupedJinan = groupExposurePaths(po1After.exposure_paths);
+  expect(groupedJinan).toHaveLength(1);
+  expect(groupedJinan[0].listNames).toEqual(["DHS UFLPA", "CBP WRO"]);
+
   for (const pathMatch of po1After.exposure_paths) {
     expect(pathMatch.listed_entity_id).toBe(XPCC_ID);
     expect(pathMatch.equity_hops).toBe(5);
     expect(pathMatch.organ_bridges).toBe(1);
     expect(pathMatch.total_hops).toBe(6);
     expect(pathMatch.effective_stake).toBeCloseTo(0.2601, 4);
+    expect(pathMatch.undisclosed_hops).toBe(0);
+    expect(
+      formatEffectiveStake(pathMatch.effective_stake, pathMatch.undisclosed_hops)
+    ).toBe("26.01%");
+    // Full private BOM prefix traversal (PO -> Style -> Component -> Yarn Lot -> Lint Lot -> Supplier)
+    expect(pathMatch.bom_hops).toHaveLength(5);
+    expect(pathMatch.bom_hops?.[0].from.label).toBe("PurchaseOrder");
+    expect(pathMatch.bom_hops?.[4].to.label).toBe("Supplier");
     expect(pathMatch.hops).toHaveLength(6);
     expect(pathMatch.hops[5].edge.derived).toBe(true);
+    expect(pathMatch.hops[5].edge.source_url).toContain("opensanctions.org/entities/NK-");
+    expect(pathMatch.hops[5].edge.scope_url).toBe(CBP_XPCC_WRO_URL);
   }
 
   // Configurable carded yield override (0.90) adjusts Check B deterministically
@@ -97,11 +115,11 @@ function assertBatchScenarios(
   expect(po2Adj.total_required_input_kg).toBeCloseTo(45777.78, 1);
   expect(po2Adj.total_unexplained_kg).toBeCloseTo(17777.78, 1);
 
-  // P1 What-If supplier swap resolves exposure and restores cleanly
+  // What-If supplier swap resolves exposure and restores cleanly
   const diff = runWhatIfSupplierSwap(runner, {
     poId: "PO-CT-2041",
     lotId: "LOT-LINT-A1",
-    replacementSupplierName: "Madurai Clean Cotton Ginners",
+    replacementSupplierName: "Fictional Madurai Clean Ginners (Demo)",
   });
   expect(diff.before.check_a_verdict).toBe("XPCC_OWNERSHIP_EXPOSURE");
   expect(diff.after.check_a_verdict).toBe("CLEAR");
@@ -129,11 +147,12 @@ describe("ClearThread Dual-Engine P0 + P1 Suite", () => {
     expect(junggarHits[0].score).toBe(1);
 
     for (const cleanName of [
-      "Colombo Spinners (Pvt) Ltd",
-      "Kelaniya Yarn Mills (Pvt) Ltd",
-      "Sabarmati Cotton Ginners Pvt Ltd",
-      "Kandy Combed Textiles (Pvt) Ltd",
-      "Coimbatore Ginning Exports Pvt Ltd",
+      "Fictional Lanka Spinners (Demo)",
+      "Fictional Kelani Yarn Mill (Demo)",
+      "Fictional West-Coast Ginners (Demo)",
+      "Fictional Hill-Country Combed Mill (Demo)",
+      "Fictional South-India Cotton Ginners (Demo)",
+      "Fictional Madurai Clean Ginners (Demo)",
     ]) {
       expect(findCandidateEntities(cleanName, seed.entities)).toHaveLength(0);
     }
@@ -222,6 +241,53 @@ describe("ClearThread Dual-Engine P0 + P1 Suite", () => {
       expect(seedMs).toBeLessThan(1000);
       const runner = createWasmRunner(wdb);
       assertBatchScenarios(runner, seed, batchCsv);
+    } finally {
+      wdb.free();
+    }
+  });
+
+  it("formats undisclosed equity hops as upper bounds (<=) and deduplicates parallel paths in Quick Supplier Screen", async () => {
+    const seed = JSON.parse(fs.readFileSync(SEED_PATH, "utf8")) as SeedPayload;
+    const wasmBytes = fs.readFileSync(WASM_PATH);
+    await initWasm({ module_or_path: wasmBytes });
+
+    const wdb = new RelateDb();
+    try {
+      seedWasmDb(wdb, seed);
+      const runner = createWasmRunner(wdb);
+
+      // 1. Aksu Yongheng: 2 distinct paths x 2 lists = 4 raw rows -> 2 grouped routes, 1 undisclosed hop -> <= 51.26%
+      const aksu = screenSingleSupplier(runner, seed.entities, "Aksu Yongheng Cotton Industry");
+      expect(aksu.candidates.length).toBeGreaterThanOrEqual(1);
+      const topAksu = aksu.candidates[0];
+      expect(topAksu.verdict).toBe("XPCC_OWNERSHIP_EXPOSURE");
+      expect(topAksu.exposure_paths).toHaveLength(4);
+      const groupedAksu = groupExposurePaths(topAksu.exposure_paths);
+      expect(groupedAksu).toHaveLength(2);
+      expect(groupedAksu[0].primary.has_unknown_pct).toBe(true);
+      expect(groupedAksu[0].primary.undisclosed_hops).toBe(1);
+      expect(
+        formatEffectiveStake(
+          groupedAksu[0].primary.effective_stake,
+          groupedAksu[0].primary.undisclosed_hops
+        )
+      ).toBe("≤ 51.26% (1 hop undisclosed %)");
+
+      // 2. Hangzhou Tianhe Cotton (Zhejiang, outside Xinjiang): 5 equity hops + 1 bridge -> 26.00%
+      const hangzhou = screenSingleSupplier(runner, seed.entities, "Hangzhou Tianhe Cotton");
+      expect(hangzhou.candidates[0].entity_name).toBe("杭州天河棉花销售有限公司");
+      expect(hangzhou.candidates[0].verdict).toBe("XPCC_OWNERSHIP_EXPOSURE");
+      expect(hangzhou.candidates[0].exposure_paths[0].equity_hops).toBe(5);
+      expect(hangzhou.candidates[0].exposure_paths[0].undisclosed_hops).toBe(0);
+
+      // 3. Direct UFLPA listed entity
+      const direct = screenSingleSupplier(
+        runner,
+        seed.entities,
+        "Huyanghe Huafu Hongsheng Cotton"
+      );
+      expect(direct.candidates[0].verdict).toBe("LISTED");
+      expect(direct.candidates[0].exposure_paths[0].total_hops).toBe(0);
     } finally {
       wdb.free();
     }
