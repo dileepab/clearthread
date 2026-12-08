@@ -9,6 +9,7 @@
 
 > **Live Zero-Install Browser Demo:** https://clearthread-eta.vercel.app/ (static Vite + `:memory:` Relate WASM Web Worker)  
 > **Repository:** https://github.com/dileepab/clearthread  
+> **Verify Every Claim & Control Benchmark:** [`CLAIMS.md`](CLAIMS.md) · [`controls/RESULTS.md`](controls/RESULTS.md) (`12/12` pass, `100%` precision, `0` false positives across Node `.rl` & WASM `:memory:`)  
 > **Disclaimer:** Triage aid over dated public snapshots. Not a legal determination.
 
 ![ClearThread — Connected Private BOM to Public 5-Hop XPCC Ownership Traversal](docs/hero-connected-graph.png)
@@ -155,13 +156,14 @@ Example agent MCP session over `store/clearthread.rl`:
   ```
 - **Result:** Surfaces off-region subsidiaries such as `杭州天河棉花销售有限公司` (Hangzhou, Zhejiang — 6 total hops) and `济南创锦棉业有限公司` (Jinan FTZ, Shandong — 6 total hops).
 
-### Dual-Engine Tests & Deterministic Rebuild
+### Dual-Engine Tests, Control Benchmark & Deterministic Rebuild
 ```bash
 npm run typecheck
-npm test            # Dual-engine Vitest: @relate/relate (.rl) + @relate/relate-wasm (:memory: seed.json) + Markdown Vault
-npm run build       # Production Vite bundle -> web/dist
-npm run build:store # Rebuilds store/clearthread.rl & web/public/seed.json deterministically
-npm run fetch:data  # Refreshes raw DHS, CBP, and OpenSanctions C4ADS snapshots into data/raw/
+npm test                   # Dual-engine Vitest: @relate/relate (.rl) + @relate/relate-wasm (:memory:) + 12-case control benchmark
+npm run benchmark:controls # Re-runs all 12 ground-truth control cases across both engines -> controls/RESULTS.md
+npm run build              # Production Vite bundle -> web/dist
+npm run build:store        # Rebuilds store/clearthread.rl & web/public/seed.json deterministically
+npm run fetch:data         # Refreshes raw DHS, CBP, and OpenSanctions C4ADS snapshots into data/raw/
 ```
 
 ---
@@ -175,6 +177,8 @@ npm run fetch:data  # Refreshes raw DHS, CBP, and OpenSanctions C4ADS snapshots 
 | `web/public/seed.json` & `seed.sha256` | JSON seed for the browser `:memory:` WASM worker |
 | `data/raw/` | Cached primary DHS UFLPA HTML, CBP WRO CSV, and OpenSanctions `c4ads_xinjiang` snapshot + `sources.meta.json` |
 | `data/sample-boms/` | 3 synthetic Sri Lankan apparel BOM CSVs (`a-hidden-ownership.csv`, `b-quantity-gap.csv`, `c-clean-control.csv`) + combined `po-batch.csv` |
+| `controls/RESULTS.md` | Pre-registered 12-case control benchmark results (`12/12` exact dual-engine parity, `100%` precision / `100%` recall, `0` false positives) |
+| `CLAIMS.md` | Claim-by-claim verification ledger mapping every statistic and feature to reproducible commands and primary sources |
 
 ---
 
