@@ -14,9 +14,38 @@ interface PathGraphProps {
 
 const CJK_CHAR_RE = /[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]/;
 
+const MONTH_ABBR: Record<string, string> = {
+  january: "Jan",
+  february: "Feb",
+  march: "Mar",
+  april: "Apr",
+  may: "May",
+  june: "Jun",
+  july: "Jul",
+  august: "Aug",
+  september: "Sep",
+  october: "Oct",
+  november: "Nov",
+  december: "Dec",
+};
+
+/**
+ * Shortens long verbose month strings (e.g. "January 15, 2025" -> "Jan 15, 2025")
+ * so edge sublabels never collide with neighboring SVG node borders.
+ */
+function compactDateLabel(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "Active";
+  const replaced = trimmed.replace(
+    /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/gi,
+    (m) => MONTH_ABBR[m.toLowerCase()] ?? m
+  );
+  return replaced.length > 13 ? `${replaced.slice(0, 12)}…` : replaced;
+}
+
 /**
  * Truncates mixed CJK + ASCII strings by visual cell width (CJK = 2 units, ASCII = 1 unit)
- * so full-width Chinese company names never bleed past SVG card boundaries.
+ * so full-width Chinese company names and wide uppercase Latin strings never clip inside SVG cards.
  */
 function truncateVisual(text: string, maxUnits: number): string {
   let units = 0;
@@ -57,7 +86,7 @@ interface ChainEdge {
 /**
  * Compresses adjacent Style -> USES -> Component BOM hops into a single Garment Spec card
  * so a standard 2-tier garment PO (PO -> Style/Component -> Yarn Lot -> Lint Lot -> Supplier)
- * occupies exactly 5 cards in Row 1 before crossing into the Public Ownership Graph in Row 2.
+ * occupies 5 cards in Row 1 before crossing into the Public Ownership Graph in Row 2.
  */
 function buildBomChainPrefix(bomHops: BomPathHop[]): {
   nodes: ChainNode[];
@@ -82,7 +111,6 @@ function buildBomChainPrefix(bomHops: BomPathHop[]): {
   };
 
   let i = 0;
-  // Push starting BOM node (normally PurchaseOrder)
   const first = bomHops[0].from;
   nodes.push({
     key: `bom-${first.label}-${first.id}`,
@@ -97,7 +125,6 @@ function buildBomChainPrefix(bomHops: BomPathHop[]): {
     const cur = bomHops[i];
     const next = bomHops[i + 1];
 
-    // Fold (:Style)-[:USES]->(:Component) into one clean card
     if (
       cur.to.label === "Style" &&
       next &&
@@ -161,6 +188,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
   const activeGroup = groupedRoutes[safeIdx];
   const primary = activeGroup.primary;
   const listLabels = activeGroup.listNames.join(" + ");
+  const isDirectListing = primary.hops.length === 0;
 
   const stakeFullLabel = formatEffectiveStake(
     primary.effective_stake,
@@ -201,7 +229,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
       ? primary.match_method || "fuzzy match"
       : "CANDIDATE_MATCH";
 
-  if (primary.hops.length === 0) {
+  if (isDirectListing) {
     const sub =
       primary.matched_entity_pinyin ||
       primary.matched_entity_en ||
@@ -278,19 +306,21 @@ export const PathGraph: React.FC<PathGraphProps> = ({
     key: "lists",
     badge: "FEDERAL LISTING",
     title: listLabels,
-    subtitle: `Stake ${primary.undisclosed_hops > 0 ? stakeCompactLabel : `= ${stakeCompactLabel}`}`,
+    subtitle: isDirectListing
+      ? "Direct Entity Match"
+      : `Stake ${primary.undisclosed_hops > 0 ? stakeCompactLabel : `= ${stakeCompactLabel}`}`,
     fullTooltip: `${listLabels} — Effective stake ${stakeFullLabel}`,
     tone: "list",
   });
   chainEdges.push({
     label: "LISTED_ON",
-    sublabel: primary.effective_date || "Active",
+    sublabel: compactDateLabel(primary.effective_date),
     styleKind: "equity",
     hopIndex: null,
     sourceUrl: primary.source_url,
   });
 
-  // Serpentine 2D grid layout (5 cards per row)
+  // Serpentine 2D grid layout (up to 5 cards per row)
   const maxCols = Math.min(5, chainNodes.length);
   const rows = Math.ceil(chainNodes.length / maxCols);
   const nodeWidth = 166;
@@ -304,6 +334,10 @@ export const PathGraph: React.FC<PathGraphProps> = ({
     padX * 2 + maxCols * nodeWidth + (maxCols - 1) * gapX;
   const totalHeight =
     padY * 2 + rows * nodeHeight + (rows - 1) * gapY;
+
+  // Keep cards readable on narrow mobile screens (horizontal scroll inside .graph-scroll)
+  // while never stretching small 3-node graphs beyond 1:1 on desktop.
+  const minMobileWidth = Math.min(totalWidth, maxCols >= 4 ? 760 : 540);
 
   function nodeCoords(index: number): { x: number; y: number; row: number; col: number } {
     const row = Math.floor(index / maxCols);
@@ -320,18 +354,29 @@ export const PathGraph: React.FC<PathGraphProps> = ({
   const dashedMarkerId = `${markerPrefix}-arrow-dashed`;
 
   const hasFullBomPrefix = bomPrefix.nodes.length > 1;
+  const selectedHop =
+    selectedHopIdx !== null ? primary.hops[selectedHopIdx] ?? null : null;
+
+  const headingText = isDirectListing
+    ? hasFullBomPrefix
+      ? `Connected Graph Traversal: Private BOM → Direct Federal Listing (${listLabels})`
+      : `Direct Federal Entity Listing (${listLabels})`
+    : hasFullBomPrefix
+      ? `Connected Graph Traversal: Private BOM → Public Ownership (${primary.equity_hops} equity hops + ${primary.organ_bridges} organ bridge)`
+      : `Public Ownership Exposure Path (${primary.equity_hops} equity hops + ${primary.organ_bridges} derived organ bridge)`;
 
   return (
     <section className="panel" aria-labelledby={titleId}>
       <div className="panel-header">
         <div>
-          <h3 id={titleId}>
-            {hasFullBomPrefix
-              ? `Connected Graph Traversal: Private BOM → Public Ownership (${primary.equity_hops} equity hops + ${primary.organ_bridges} organ bridge)`
-              : `Public Ownership Exposure Path (${primary.equity_hops} equity hops + ${primary.organ_bridges} derived organ bridge)`}
-          </h3>
+          <h3 id={titleId}>{headingText}</h3>
           <p className="muted">
-            {hasFullBomPrefix ? (
+            {isDirectListing ? (
+              <>
+                Matched directly to an entity named on <strong>{listLabels}</strong> (0
+                intermediate corporate ownership hops).
+              </>
+            ) : hasFullBomPrefix ? (
               <>
                 One Cypher traversal joins your local exporter BOM (
                 <code>:PurchaseOrder → :Lot → :Supplier</code>) via{" "}
@@ -370,9 +415,15 @@ export const PathGraph: React.FC<PathGraphProps> = ({
           ) : null}
           <div
             className="stake-pill"
-            aria-label={`Effective stake ${stakeFullLabel}`}
+            aria-label={
+              isDirectListing
+                ? `Direct listing on ${listLabels}`
+                : `Effective stake ${stakeFullLabel}`
+            }
           >
-            Effective stake {primary.undisclosed_hops > 0 ? stakeFullLabel : `= ${stakeFullLabel}`}
+            {isDirectListing
+              ? `Direct Listing · ${listLabels}`
+              : `Effective stake ${primary.undisclosed_hops > 0 ? stakeFullLabel : `= ${stakeFullLabel}`}`}
           </div>
         </div>
       </div>
@@ -386,12 +437,16 @@ export const PathGraph: React.FC<PathGraphProps> = ({
         <span className="legend-item">
           <span className="legend-swatch swatch-join" /> Cross-Script Entity Join
         </span>
-        <span className="legend-item">
-          <span className="legend-swatch swatch-equity" /> Corporate Equity (:OWNED_BY)
-        </span>
-        <span className="legend-item">
-          <span className="legend-swatch swatch-derived" /> XPCC Organ Bridge (derived)
-        </span>
+        {!isDirectListing ? (
+          <>
+            <span className="legend-item">
+              <span className="legend-swatch swatch-equity" /> Corporate Equity (:OWNED_BY)
+            </span>
+            <span className="legend-item">
+              <span className="legend-swatch swatch-derived" /> XPCC Organ Bridge (derived)
+            </span>
+          </>
+        ) : null}
         <span className="legend-item">
           <span className="legend-swatch swatch-listed" /> DHS UFLPA / CBP WRO
         </span>
@@ -405,8 +460,12 @@ export const PathGraph: React.FC<PathGraphProps> = ({
       >
         <svg
           className="path-svg"
+          style={{
+            maxInlineSize: `${totalWidth}px`,
+            minInlineSize: `${minMobileWidth}px`,
+          }}
           role="img"
-          aria-label={`Connected path for ${primary.supplier_name} through ${primary.equity_hops} equity hops and ${primary.organ_bridges} derived bridge to ${primary.listed_entity_name} on ${listLabels} with effective stake ${stakeFullLabel}`}
+          aria-label={`Connected path for ${primary.supplier_name} to ${primary.listed_entity_name} on ${listLabels}`}
           viewBox={`0 0 ${totalWidth} ${totalHeight}`}
           width={totalWidth}
           height={totalHeight}
@@ -467,7 +526,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
                   <rect
                     x={pos.x + 6}
                     y={pos.y + 4}
-                    width={nodeWidth - 12}
+                    width={nodeWidth - 10}
                     height={nodeHeight - 8}
                     rx={6}
                   />
@@ -476,7 +535,6 @@ export const PathGraph: React.FC<PathGraphProps> = ({
             })}
           </defs>
 
-          {/* Subtle lane divider when Row 1 is the 5-node Private BOM prefix */}
           {hasFullBomPrefix && bomPrefix.nodes.length === 5 && rows >= 2 ? (
             <g aria-hidden="true">
               <rect
@@ -618,8 +676,8 @@ export const PathGraph: React.FC<PathGraphProps> = ({
 
           {chainNodes.map((node, idx) => {
             const { x, y } = nodeCoords(idx);
-            const displayTitle = truncateVisual(node.title, 22);
-            const displaySubtitle = truncateVisual(node.subtitle, 24);
+            const displayTitle = truncateVisual(node.title, 20);
+            const displaySubtitle = truncateVisual(node.subtitle, 23);
             return (
               <g key={node.key} className={`svg-node tone-${node.tone}`}>
                 <title>{node.fullTooltip}</title>
@@ -647,6 +705,67 @@ export const PathGraph: React.FC<PathGraphProps> = ({
           })}
         </svg>
       </div>
+
+      {/* Immediate Selected Hop Banner directly below SVG (works in both PO and Quick Screen modes) */}
+      {selectedHop && selectedHopIdx !== null ? (
+        <div className="selected-hop-card" role="status" aria-live="polite">
+          <strong>Selected Hop #{selectedHopIdx + 1}:</strong>{" "}
+          {selectedHop.from.name} → {selectedHop.to.name} ·{" "}
+          {selectedHop.edge.derived
+            ? `${selectedHop.edge.source} (${selectedHop.edge.basis ?? "XPCC organ"})`
+            : `${selectedHop.edge.source} (${
+                selectedHop.edge.pct !== null
+                  ? `${(selectedHop.edge.pct * 100).toFixed(1)}% equity`
+                  : "equity % undisclosed"
+              })`}{" "}
+          ·{" "}
+          <a
+            href={selectedHop.edge.source_url}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Verify C4ADS record
+          </a>
+          {selectedHop.edge.scope_url ? (
+            <>
+              {" · "}
+              <a
+                href={selectedHop.edge.scope_url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                CBP WRO scope
+              </a>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Direct federal listing provenance card when total_hops === 0 */}
+      {isDirectListing && primary.source_url ? (
+        <div className="hop-item">
+          <div className="hop-select-btn">
+            <span className="hop-index">Direct Listing</span>
+            <span className="hop-names">
+              <strong>{primary.matched_entity_name}</strong> is named directly on{" "}
+              <strong>{listLabels}</strong>
+              {primary.effective_date ? ` (Effective: ${primary.effective_date})` : ""}
+            </span>
+            <span className="tag tag-equity">LISTED_ON</span>
+          </div>
+          <p className="hop-meta">
+            Official Source:{" "}
+            <a
+              href={primary.source_url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {primary.source_url}
+            </a>
+            {primary.fetched_at ? ` · Snapshot fetched ${primary.fetched_at}` : ""}
+          </p>
+        </div>
+      ) : null}
 
       {/* Accessible hop-by-hop semantic breakdown */}
       {primary.hops.length > 0 ? (

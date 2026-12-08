@@ -8,6 +8,7 @@ import {
   evaluateAllPos,
   loadBomBatch,
   rejectCandidateMatch,
+  resetCandidateMatch,
   runWhatIfSupplierSwap,
   screenSingleSupplier,
   type CypherRunner,
@@ -36,6 +37,13 @@ export type WorkerRequest =
   | {
       id: number;
       type: "rejectMatch";
+      supplierId: string;
+      entityId: string;
+      yieldConfig?: YieldConfig;
+    }
+  | {
+      id: number;
+      type: "resetMatch";
       supplierId: string;
       entityId: string;
       yieldConfig?: YieldConfig;
@@ -192,6 +200,24 @@ self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
     if (req.type === "rejectMatch") {
       const t0 = performance.now();
       rejectCandidateMatch(state.runner, req.supplierId, req.entityId);
+      const reports = evaluateAllPos(
+        state.runner,
+        req.yieldConfig ?? DEFAULT_YIELD_CONFIG
+      );
+      const reply: WorkerResponse = {
+        id: req.id,
+        ok: true,
+        type: "triage",
+        reports,
+        queryMs: performance.now() - t0,
+      };
+      self.postMessage(reply);
+      return;
+    }
+
+    if (req.type === "resetMatch") {
+      const t0 = performance.now();
+      resetCandidateMatch(state.runner, req.supplierId, req.entityId);
       const reports = evaluateAllPos(
         state.runner,
         req.yieldConfig ?? DEFAULT_YIELD_CONFIG

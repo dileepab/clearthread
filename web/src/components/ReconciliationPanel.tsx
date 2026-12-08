@@ -1,4 +1,4 @@
-import React, { useId } from "react";
+import React, { useEffect, useId, useState } from "react";
 import type { LotReconciliationItem, YieldConfig } from "../../../src/domain/types.js";
 
 interface ReconciliationPanelProps {
@@ -15,6 +15,55 @@ export const ReconciliationPanel: React.FC<ReconciliationPanelProps> = ({
   const cardedId = useId();
   const combedId = useId();
   const titleId = useId();
+
+  const [cardedDraft, setCardedDraft] = useState(() => String(yieldConfig.carded));
+  const [combedDraft, setCombedDraft] = useState(() => String(yieldConfig.combed));
+
+  useEffect(() => {
+    const parsed = Number(cardedDraft);
+    if (!Number.isFinite(parsed) || Math.abs(parsed - yieldConfig.carded) > 1e-6) {
+      setCardedDraft(String(yieldConfig.carded));
+    }
+  }, [yieldConfig.carded]);
+
+  useEffect(() => {
+    const parsed = Number(combedDraft);
+    if (!Number.isFinite(parsed) || Math.abs(parsed - yieldConfig.combed) > 1e-6) {
+      setCombedDraft(String(yieldConfig.combed));
+    }
+  }, [yieldConfig.combed]);
+
+  function handleDraftChange(
+    key: "carded" | "combed",
+    raw: string,
+    setDraft: (v: string) => void
+  ) {
+    setDraft(raw);
+    const trimmed = raw.trim();
+    if (!trimmed) return;
+    const val = Number(trimmed);
+    if (Number.isFinite(val) && val >= 0.5 && val <= 1) {
+      onYieldChange({ ...yieldConfig, [key]: val });
+    }
+  }
+
+  function handleDraftBlur(
+    key: "carded" | "combed",
+    raw: string,
+    setDraft: (v: string) => void
+  ) {
+    const trimmed = raw.trim();
+    const val = Number(trimmed);
+    if (!trimmed || !Number.isFinite(val)) {
+      setDraft(String(yieldConfig[key]));
+      return;
+    }
+    const clamped = Number(Math.min(1, Math.max(0.5, val)).toFixed(2));
+    setDraft(String(clamped));
+    if (Math.abs(clamped - yieldConfig[key]) > 1e-6) {
+      onYieldChange({ ...yieldConfig, [key]: clamped });
+    }
+  }
 
   return (
     <section className="panel" aria-labelledby={titleId}>
@@ -39,13 +88,9 @@ export const ReconciliationPanel: React.FC<ReconciliationPanelProps> = ({
             min={0.5}
             max={1}
             step={0.01}
-            value={yieldConfig.carded}
-            onChange={(e) => {
-              const val = Number(e.target.value);
-              if (Number.isFinite(val) && val > 0 && val <= 1) {
-                onYieldChange({ ...yieldConfig, carded: val });
-              }
-            }}
+            value={cardedDraft}
+            onChange={(e) => handleDraftChange("carded", e.target.value, setCardedDraft)}
+            onBlur={(e) => handleDraftBlur("carded", e.target.value, setCardedDraft)}
           />
         </div>
         <div className="field">
@@ -56,13 +101,9 @@ export const ReconciliationPanel: React.FC<ReconciliationPanelProps> = ({
             min={0.5}
             max={1}
             step={0.01}
-            value={yieldConfig.combed}
-            onChange={(e) => {
-              const val = Number(e.target.value);
-              if (Number.isFinite(val) && val > 0 && val <= 1) {
-                onYieldChange({ ...yieldConfig, combed: val });
-              }
-            }}
+            value={combedDraft}
+            onChange={(e) => handleDraftChange("combed", e.target.value, setCombedDraft)}
+            onBlur={(e) => handleDraftBlur("combed", e.target.value, setCombedDraft)}
           />
         </div>
       </div>

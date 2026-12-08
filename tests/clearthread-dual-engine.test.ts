@@ -15,6 +15,8 @@ import {
   formatEffectiveStake,
   groupExposurePaths,
   loadBomBatch,
+  rejectCandidateMatch,
+  resetCandidateMatch,
   runWhatIfSupplierSwap,
   screenSingleSupplier,
   type CypherRunner,
@@ -76,6 +78,21 @@ function assertBatchScenarios(
   expect(po3.check_b_status).toBe("RECONCILED");
   expect(po3.total_required_input_kg).toBeCloseTo(2000, 1);
   expect(po3.total_unexplained_kg).toBe(0);
+
+  // Rejecting a candidate moves PO to CLEAR while preserving undoable rejected_candidates;
+  // resetting restores NEEDS_REVIEW without reloading the BOM
+  rejectCandidateMatch(runner, "SUP-JINAN", JINAN_CHUANGJIN_ID);
+  const afterReject = evaluateAllPos(runner).find((p) => p.po_id === "PO-CT-2041")!;
+  expect(afterReject.check_a_verdict).toBe("CLEAR");
+  expect(afterReject.unconfirmed_candidates).toHaveLength(0);
+  expect(afterReject.rejected_candidates).toHaveLength(1);
+  expect(afterReject.rejected_candidates[0].entity_id).toBe(JINAN_CHUANGJIN_ID);
+
+  resetCandidateMatch(runner, "SUP-JINAN", JINAN_CHUANGJIN_ID);
+  const afterReset = evaluateAllPos(runner).find((p) => p.po_id === "PO-CT-2041")!;
+  expect(afterReset.check_a_verdict).toBe("NEEDS_REVIEW");
+  expect(afterReset.unconfirmed_candidates).toHaveLength(1);
+  expect(afterReset.rejected_candidates).toHaveLength(0);
 
   // Confirm SUP-JINAN match -> Check A traces 5 equity hops + 1 bridge -> XPCC (~26.01%)
   confirmCandidateMatch(runner, "SUP-JINAN", JINAN_CHUANGJIN_ID);

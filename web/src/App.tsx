@@ -199,6 +199,23 @@ export const App: React.FC = () => {
     }
   }
 
+  async function handleResetMatch(supplierId: string, entityId: string) {
+    const client = clientRef.current;
+    if (!client) return;
+    setErrorMsg(null);
+    setWhatIfDiff(null);
+    try {
+      const triage = await client.resetMatch(supplierId, entityId, yieldConfig);
+      setReports(triage.reports);
+      setQueryMs(triage.queryMs);
+      setStatusMessage(
+        `Restored candidate match for ${supplierId} back to NEEDS_REVIEW.`
+      );
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  }
+
   async function handleYieldChange(next: YieldConfig) {
     setYieldConfig(next);
     const client = clientRef.current;
@@ -492,6 +509,38 @@ export const App: React.FC = () => {
               </section>
             ) : null}
 
+            {/* Rejected Candidate Matches (Undoable without reloading CSV) */}
+            {activePo.rejected_candidates.length > 0 ? (
+              <section
+                aria-label="Rejected candidate matches"
+                style={{ display: "grid", gap: "0.5rem" }}
+              >
+                {activePo.rejected_candidates.map((cand) => (
+                  <div
+                    key={`rejected-${cand.supplier_id}-${cand.entity_id}`}
+                    className="rejected-bar"
+                  >
+                    <span>
+                      Rejected candidate match:{" "}
+                      <strong>{cand.supplier_name}</strong> {"~>"}{" "}
+                      <strong>{cand.entity_name}</strong> (
+                      {(cand.score * 100).toFixed(1)}% ·{" "}
+                      <code>{cand.entity_id}</code>)
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() =>
+                        void handleResetMatch(cand.supplier_id, cand.entity_id)
+                      }
+                    >
+                      Undo Reject
+                    </button>
+                  </div>
+                ))}
+              </section>
+            ) : null}
+
             {/* Animated Ownership Path Graph + Evidence */}
             {activePo.exposure_paths.length > 0 ? (
               <>
@@ -567,34 +616,6 @@ export const App: React.FC = () => {
                       </a>
                     </figcaption>
                   </figure>
-
-                  {selectedHopIdx !== null && activePo.exposure_paths[0]?.hops[selectedHopIdx] ? (
-                    <div className="selected-hop-card">
-                      <strong>Selected Hop #{selectedHopIdx + 1} Detail:</strong>{" "}
-                      {activePo.exposure_paths[0].hops[selectedHopIdx].from.name} →{" "}
-                      {activePo.exposure_paths[0].hops[selectedHopIdx].to.name} ·{" "}
-                      {activePo.exposure_paths[0].hops[selectedHopIdx].edge.source} ·{" "}
-                      <a
-                        href={activePo.exposure_paths[0].hops[selectedHopIdx].edge.source_url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Verify C4ADS record
-                      </a>
-                      {activePo.exposure_paths[0].hops[selectedHopIdx].edge.scope_url ? (
-                        <>
-                          {" · "}
-                          <a
-                            href={activePo.exposure_paths[0].hops[selectedHopIdx].edge.scope_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            CBP WRO scope
-                          </a>
-                        </>
-                      ) : null}
-                    </div>
-                  ) : null}
                 </section>
               </>
             ) : null}

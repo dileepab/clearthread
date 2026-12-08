@@ -165,7 +165,16 @@ export class RelateWorkerClient {
     entityId: string,
     yieldConfig?: YieldConfig
   ): Promise<{ reports: PoTriageReport[]; queryMs: number }> {
-    this.confirmedDecisions.push({ supplierId, entityId });
+    this.rejectedDecisions = this.rejectedDecisions.filter(
+      (d) => !(d.supplierId === supplierId && d.entityId === entityId)
+    );
+    if (
+      !this.confirmedDecisions.some(
+        (d) => d.supplierId === supplierId && d.entityId === entityId
+      )
+    ) {
+      this.confirmedDecisions.push({ supplierId, entityId });
+    }
     const res = await this.sendWithTrapRecovery({
       type: "confirmMatch",
       supplierId,
@@ -181,9 +190,39 @@ export class RelateWorkerClient {
     entityId: string,
     yieldConfig?: YieldConfig
   ): Promise<{ reports: PoTriageReport[]; queryMs: number }> {
-    this.rejectedDecisions.push({ supplierId, entityId });
+    this.confirmedDecisions = this.confirmedDecisions.filter(
+      (d) => !(d.supplierId === supplierId && d.entityId === entityId)
+    );
+    if (
+      !this.rejectedDecisions.some(
+        (d) => d.supplierId === supplierId && d.entityId === entityId
+      )
+    ) {
+      this.rejectedDecisions.push({ supplierId, entityId });
+    }
     const res = await this.sendWithTrapRecovery({
       type: "rejectMatch",
+      supplierId,
+      entityId,
+      yieldConfig,
+    });
+    if (res.type !== "triage") throw new Error("Unexpected worker response");
+    return { reports: res.reports, queryMs: res.queryMs };
+  }
+
+  async resetMatch(
+    supplierId: string,
+    entityId: string,
+    yieldConfig?: YieldConfig
+  ): Promise<{ reports: PoTriageReport[]; queryMs: number }> {
+    this.confirmedDecisions = this.confirmedDecisions.filter(
+      (d) => !(d.supplierId === supplierId && d.entityId === entityId)
+    );
+    this.rejectedDecisions = this.rejectedDecisions.filter(
+      (d) => !(d.supplierId === supplierId && d.entityId === entityId)
+    );
+    const res = await this.sendWithTrapRecovery({
+      type: "resetMatch",
       supplierId,
       entityId,
       yieldConfig,

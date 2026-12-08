@@ -11,6 +11,7 @@ import {
   LIST_POS_CYPHER,
   PO_SUPPLIERS_CYPHER,
   REJECT_MATCH_CYPHER,
+  RESET_MATCH_CYPHER,
   TRACE_ENTITY_FULL_PATHS_CYPHER,
 } from "./queries.js";
 import {
@@ -381,6 +382,14 @@ export function rejectCandidateMatch(
   runner.query(REJECT_MATCH_CYPHER, { supplierId, entityId });
 }
 
+export function resetCandidateMatch(
+  runner: CypherRunner,
+  supplierId: string,
+  entityId: string
+): void {
+  runner.query(RESET_MATCH_CYPHER, { supplierId, entityId });
+}
+
 export function deriveCheckAVerdict(
   exposurePaths: OwnershipPathMatch[],
   unconfirmedCandidates: CandidateMatchItem[]
@@ -445,23 +454,25 @@ export function evaluatePoTriage(
     CHECK_A_CANDIDATES_CYPHER,
     { po: poMeta.po_id }
   );
-  const unconfirmedCandidates: CandidateMatchItem[] = candidateRows
-    .map((r) => ({
-      supplier_id: String(r.supplier_id ?? ""),
-      supplier_name: String(r.supplier_name ?? ""),
-      supplier_country: String(r.supplier_country ?? ""),
-      entity_id: String(r.entity_id ?? ""),
-      entity_name: String(r.entity_name ?? ""),
-      entity_name_en: String(r.entity_name_en ?? ""),
-      entity_name_pinyin: String(r.entity_name_pinyin ?? ""),
-      entity_address: String(r.entity_address ?? ""),
-      entity_source: String(r.entity_source ?? ""),
-      score: Number(r.score ?? 0),
-      method: String(r.method ?? ""),
-      confirmed: Boolean(r.confirmed),
-      rejected: Boolean(r.rejected),
-    }))
-    .filter((c) => !c.confirmed && !c.rejected);
+  const allCandidates: CandidateMatchItem[] = candidateRows.map((r) => ({
+    supplier_id: String(r.supplier_id ?? ""),
+    supplier_name: String(r.supplier_name ?? ""),
+    supplier_country: String(r.supplier_country ?? ""),
+    entity_id: String(r.entity_id ?? ""),
+    entity_name: String(r.entity_name ?? ""),
+    entity_name_en: String(r.entity_name_en ?? ""),
+    entity_name_pinyin: String(r.entity_name_pinyin ?? ""),
+    entity_address: String(r.entity_address ?? ""),
+    entity_source: String(r.entity_source ?? ""),
+    score: Number(r.score ?? 0),
+    method: String(r.method ?? ""),
+    confirmed: Boolean(r.confirmed),
+    rejected: Boolean(r.rejected),
+  }));
+  const unconfirmedCandidates = allCandidates.filter(
+    (c) => !c.confirmed && !c.rejected
+  );
+  const rejectedCandidates = allCandidates.filter((c) => Boolean(c.rejected));
 
   const checkAVerdict = deriveCheckAVerdict(exposurePaths, unconfirmedCandidates);
 
@@ -491,6 +502,7 @@ export function evaluatePoTriage(
     overall_flagged: overallFlagged,
     exposure_paths: exposurePaths,
     unconfirmed_candidates: unconfirmedCandidates,
+    rejected_candidates: rejectedCandidates,
     reconciliation_lots: recon.lots,
     total_required_input_kg: recon.totalRequiredInputKg,
     total_declared_input_kg: recon.totalDeclaredInputKg,

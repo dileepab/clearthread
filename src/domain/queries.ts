@@ -255,6 +255,11 @@ export const REJECT_MATCH_CYPHER = `
   SET m.confirmed = false, m.rejected = true
 `;
 
+export const RESET_MATCH_CYPHER = `
+  MATCH (s:Supplier {id: $supplierId})-[m:CANDIDATE_MATCH]->(e:LegalEntity {id: $entityId})
+  SET m.confirmed = false, m.rejected = false
+`;
+
 export const LIST_POS_CYPHER = `
   MATCH (ship:Shipment)-[:CONTAINS]->(po:PurchaseOrder)-[:FOR_STYLE]->(st:Style)
   RETURN po.id AS po_id,

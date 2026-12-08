@@ -231,6 +231,7 @@ export interface PoTriageReport {
   overall_flagged: boolean;
   exposure_paths: OwnershipPathMatch[];
   unconfirmed_candidates: CandidateMatchItem[];
+  rejected_candidates: CandidateMatchItem[];
   reconciliation_lots: LotReconciliationItem[];
   total_required_input_kg: number;
   total_declared_input_kg: number;
