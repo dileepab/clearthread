@@ -1,6 +1,6 @@
 # ClearThread — Claims & Verification Ledger
 
-Every factual, technical, and quantitative claim made in `README.md`, the Devpost page, and the demo video (https://www.youtube.com/watch?v=dKlyqhQEWt8) maps to one reproducible command, code file, or public primary record below.
+Every factual, technical, and quantitative claim made in `README.md`, the Devpost page, and the demo video (https://www.youtube.com/watch?v=zRnnaq9EjKc) maps to one reproducible command, code file, or public primary record below.
 
 ---
 
