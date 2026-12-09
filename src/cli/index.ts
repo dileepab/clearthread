@@ -203,7 +203,7 @@ function main(): void {
             ascii: true,
           });
           console.log(
-            `      Route ${idx + 1}/${grouped.length} [${g.listNames.join(" + ")}]: ${p.matched_entity_name} -> ${p.listed_entity_name} | equity_hops=${p.equity_hops}, organ_bridges=${p.organ_bridges}, effective_stake ${p.undisclosed_hops > 0 ? stakeStr : `=${stakeStr}`}`
+            `      Route ${idx + 1}/${grouped.length} [${g.listNames.join(" + ")}]: ${p.matched_entity_name} -> ${p.listed_entity_name} | equity_hops=${p.equity_hops}, organ_bridges=${p.organ_bridges}, effective_stake ${p.undisclosed_hops > 0 ? stakeStr : `= ${stakeStr}`}`
           );
           for (const hop of p.hops) {
             const label = hop.edge.derived
@@ -317,7 +317,7 @@ function main(): void {
           const routeLabel =
             grouped.length > 1 ? `Route ${idx + 1}/${grouped.length} ` : "";
           console.log(
-            `    * ${routeLabel}[${g.listNames.join(" + ")}] "${p.supplier_name}" -> ${p.matched_entity_name} -> ${p.listed_entity_name} | equity_hops=${p.equity_hops}, organ_bridges=${p.organ_bridges}, effective_stake ${p.undisclosed_hops > 0 ? stakeStr : `=${stakeStr}`}`
+            `    * ${routeLabel}[${g.listNames.join(" + ")}] "${p.supplier_name}" -> ${p.matched_entity_name} -> ${p.listed_entity_name} | equity_hops=${p.equity_hops}, organ_bridges=${p.organ_bridges}, effective_stake ${p.undisclosed_hops > 0 ? stakeStr : `= ${stakeStr}`}`
           );
           for (const hop of p.hops) {
             const label = hop.edge.derived
