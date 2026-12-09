@@ -1,6 +1,6 @@
 # ClearThread — Claims & Verification Ledger
 
-Every factual, technical, and quantitative claim made in `README.md` and the Devpost page maps to one reproducible command, code file, or public primary record below. The demo video was recorded on 2026-12-07 and its opening line is older wording; see limit 7.
+Every factual, technical, and quantitative claim made in `README.md`, the Devpost page, and the demo video (https://www.youtube.com/watch?v=_vLpbYEu6EE) maps to one reproducible command, code file, or public primary record below.
 
 ---
 
@@ -55,4 +55,3 @@ Every factual, technical, and quantitative claim made in `README.md` and the Dev
 4. **Synthetic demo BOMs:** Exporter purchase orders in `data/sample-boms/*.csv` use explicitly fictional mill names (`Fictional ... (Demo)`, `synthetic: true`) paired with real public entities for Check A demonstrations.
 5. **Public dataset licensing:** ClearThread's code is MIT-licensed; C4ADS *Long Shadows* ownership data is **CC BY-NC 4.0** (non-commercial) — commercial deployment requires a commercial ownership data license (see [`DATA_LICENSE.md`](DATA_LICENSE.md)).
 6. **Relate CLI versions:** the npm packages are pinned to `1.5.0`. relate CLI `1.6.0` (released 2026-12-08) gives the same results for every README query with `--read-only`, but without that flag it upgrades `store/clearthread.rl` in place to a snapshot format `@relate/relate@1.5.0` cannot read (`git checkout store/clearthread.rl` restores it).
-7. **Demo video wording:** the video was recorded on 2026-12-07. Its opening line says Customs detains containers "unless exporters prove" every tier, and its title card mentions "$50k/yr Cloud SaaS" and "CBP Lot Quantity Reconciliation". The current wording is in the README and the Devpost story: under the UFLPA the burden is on the importer, which passes the tracing work to exporters, and the lot quantity check is ClearThread's own cross-check, not a CBP rule. The video's terminal scene also runs `relate -d store/clearthread.rl` without `--read-only`, which is safe on relate 1.5.0 only (see limit 6). Its YouTube description has the same older wording ("CBP Lot Quantity Reconciliation", "under 15 ms"). The storyboard in `scripts/record-demo/` already has the corrected wording.

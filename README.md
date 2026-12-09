@@ -10,7 +10,7 @@ A Sri Lankan T-shirt exporter buys yarn spun from Chinese cotton. ClearThread sh
 [![License: MIT](https://img.shields.io/badge/Code_License-MIT-16a34a?style=flat-square)](LICENSE)
 
 > **Live Zero-Install Browser Demo:** https://clearthread-eta.vercel.app/ (static Vite + `:memory:` Relate WASM Web Worker)  
-> **Demo Video (1:37):** https://www.youtube.com/watch?v=_aNYNT6AXxM  
+> **Demo Video (1:38):** https://www.youtube.com/watch?v=_vLpbYEu6EE  
 > **Repository:** https://github.com/dileepab/clearthread  
 > **Verify Every Claim & Control Benchmark:** [`CLAIMS.md`](CLAIMS.md) · [`controls/RESULTS.md`](controls/RESULTS.md) (`12/12` hand-written control cases, 9 that must be flagged and 3 that must stay clear, pass with identical results on Node `.rl` & WASM `:memory:`)  
 > **Disclaimer:** Triage aid over dated public snapshots. Not a legal determination.
