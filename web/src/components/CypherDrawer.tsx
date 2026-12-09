@@ -126,7 +126,7 @@ export const CypherDrawer: React.FC<CypherDrawerProps> = ({
               });
             }}
           >
-            Direct 5-Hop Jinan → XPCC Trace
+            Direct Jinan → XPCC Trace (5 equity hops + 1 derived link)
           </button>
           <button
             type="button"
@@ -173,7 +173,7 @@ export const CypherDrawer: React.FC<CypherDrawerProps> = ({
             <p className="muted small">
               Returned {result.rows.length} row(s) in {result.elapsedMs.toFixed(1)} ms
               {result.rows.length === 0 && queryText.includes("CANDIDATE_MATCH")
-                ? " — Tip: confirm the candidate supplier match first, or click 'Direct 5-Hop Jinan → XPCC Trace' above."
+                ? " — Tip: confirm the candidate supplier match first, or click 'Direct Jinan → XPCC Trace' above."
                 : ""}
             </p>
             <pre role="region" aria-label="Cypher JSON results" tabIndex={0}>

@@ -132,7 +132,7 @@ describe("ClearThread Day-0 Technical Spike (Node .rl + WASM :memory:)", () => {
     expect(Number(preseededPo2[0].declared_input_kg)).toBe(28000);
   });
 
-  it("builds a Node .rl store and resolves the 5-hop Jinan Chuangjin -> XPCC BOM chain in <1s", () => {
+  it("builds a Node .rl store and resolves the Jinan Chuangjin -> XPCC BOM chain (5 equity + 1 derived hop) in <1s", () => {
     const payload = JSON.parse(fs.readFileSync(SEED_PATH, "utf8")) as SeedPayload;
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "clearthread-node-"));
     const tmpRl = path.join(tmpDir, "clearthread-test.rl");
@@ -191,7 +191,7 @@ describe("ClearThread Day-0 Technical Spike (Node .rl + WASM :memory:)", () => {
     }
   });
 
-  it("seeds @relate/relate-wasm :memory: from seed.json in <1s and resolves identical 5-hop Jinan Chuangjin -> XPCC chain in <1s", async () => {
+  it("seeds @relate/relate-wasm :memory: from seed.json in <1s and resolves the identical Jinan Chuangjin -> XPCC chain (5 equity + 1 derived hop) in <1s", async () => {
     const seedRaw = fs.readFileSync(SEED_PATH, "utf8");
     const expectedSha = fs.readFileSync(SHA_PATH, "utf8").trim().split(/\s+/)[0];
     const actualSha = crypto.createHash("sha256").update(seedRaw).digest("hex");

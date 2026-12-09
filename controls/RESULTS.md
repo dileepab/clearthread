@@ -1,6 +1,6 @@
 # ClearThread — 12-Case Control Benchmark
 
-Deterministic ground-truth evaluation across **both** embedded Relate engines (`@relate/relate@1.5.0` single-file `.rl` and `@relate/relate-wasm@1.5.0` `:memory:`) over the committed public risk snapshots.
+Regression check of 12 hand-written control cases (including the demo cases), run on **both** embedded Relate engines (`@relate/relate@1.5.0` single-file `.rl` and `@relate/relate-wasm@1.5.0` `:memory:`) over the committed public risk snapshots. It is not an independent or pre-registered benchmark.
 
 - **Dataset Snapshot:** `3,032` LegalEntities · `2,891` `:OWNED_BY` edges · `22` `:SUBORDINATE_ORGAN_OF` bridges · `246` `:LISTED_ON` citations (`DHS UFLPA 2026-12-05`, `CBP WRO 2026-12-05`, `OpenSanctions C4ADS 20261119132333-cbq`)
 - **Reproduce Command:** `npm run benchmark:controls` (and `npm test`)
@@ -33,5 +33,5 @@ Deterministic ground-truth evaluation across **both** embedded Relate engines (`
 ## Notes
 
 - **CTRL-08** executes real `begin() / rollback()` in Node `@relate/relate` and deterministic ephemeral edge restore in `@relate/relate-wasm`, verifying identical before/after verdicts and clean graph restoration (`rolled_back=true`).
-- **CTRL-09 & CTRL-10** specifically test hard negatives containing shared textile words (`Cotton`, `Ginners`, `Spinning Mills`) to guarantee zero false-positive UFLPA flags.
+- **CTRL-09 & CTRL-10** check two hand-picked non-Xinjiang names with shared textile words (`Cotton`, `Ginners`, `Spinning Mills`) that must not be flagged. This is no general false-positive guarantee: generic names such as `<Place> Cotton Industry Co` can still surface Xinjiang candidates, which is why a person confirms every match.
 - **CTRL-06** verifies that undisclosed corporate equity edges are never silently assumed to be exact 100% stakes — ClearThread reports a mathematical upper bound (`≤ 51.26% (1 hop undisclosed %)`) and deduplicates parallel routes.

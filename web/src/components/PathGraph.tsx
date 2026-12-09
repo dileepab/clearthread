@@ -188,6 +188,10 @@ export const PathGraph: React.FC<PathGraphProps> = ({
   const activeGroup = groupedRoutes[safeIdx];
   const primary = activeGroup.primary;
   const listLabels = activeGroup.listNames.join(" + ");
+  // Each list has its own effective date (e.g. CBP WRO 2020-11-30, DHS UFLPA June 21, 2022).
+  const listDatesLabel = activeGroup.listNames
+    .map((name, i) => `${name}${activeGroup.listDates[i] ? ` (${activeGroup.listDates[i]})` : ""}`)
+    .join(" + ");
   const isDirectListing = primary.hops.length === 0;
 
   const stakeFullLabel = formatEffectiveStake(
@@ -309,12 +313,15 @@ export const PathGraph: React.FC<PathGraphProps> = ({
     subtitle: isDirectListing
       ? "Direct Entity Match"
       : `Stake ${primary.undisclosed_hops > 0 ? stakeCompactLabel : `= ${stakeCompactLabel}`}`,
-    fullTooltip: `${listLabels} — Effective stake ${stakeFullLabel}`,
+    fullTooltip: `${listDatesLabel} — Effective stake ${stakeFullLabel}`,
     tone: "list",
   });
   chainEdges.push({
     label: "LISTED_ON",
-    sublabel: compactDateLabel(primary.effective_date),
+    sublabel:
+      activeGroup.listNames.length > 1
+        ? `${activeGroup.listNames.length} listings`
+        : compactDateLabel(activeGroup.listDates[0] ?? primary.effective_date),
     styleKind: "equity",
     hopIndex: null,
     sourceUrl: primary.source_url,
@@ -749,7 +756,13 @@ export const PathGraph: React.FC<PathGraphProps> = ({
             <span className="hop-names">
               <strong>{primary.matched_entity_name}</strong> is named directly on{" "}
               <strong>{listLabels}</strong>
-              {primary.effective_date ? ` (Effective: ${primary.effective_date})` : ""}
+              {activeGroup.listNames.length > 1
+                ? ` (Effective: ${activeGroup.listNames
+                    .map((name, i) => `${name} ${activeGroup.listDates[i] ?? ""}`.trim())
+                    .join("; ")})`
+                : primary.effective_date
+                  ? ` (Effective: ${primary.effective_date})`
+                  : ""}
             </span>
             <span className="tag tag-equity">LISTED_ON</span>
           </div>

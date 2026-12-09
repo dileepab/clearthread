@@ -69,12 +69,13 @@ export const ReconciliationPanel: React.FC<ReconciliationPanelProps> = ({
     <section className="panel" aria-labelledby={titleId}>
       <div className="panel-header">
         <div>
-          <h3 id={titleId}>Check B — Quantity Reconciliation (CBP Input vs. Output)</h3>
+          <h3 id={titleId}>Check B — Lot Quantity Reconciliation (Input vs. Output)</h3>
           <p className="muted">
             Compares <code>required_input_kg = kg_out ÷ process_yield</code> against
-            declared upstream <code>MADE_FROM &#123;kg&#125;</code> inputs. (Note: CBP
-            requires lot-level quantity reconciliation, not chain-of-custody &ldquo;mass
-            balance&rdquo; allocation.)
+            declared upstream <code>MADE_FROM &#123;kg&#125;</code> inputs. CBP asks
+            importers to trace every production stage back to the origin of the raw
+            materials; this per-lot quantity cross-check is ClearThread&rsquo;s own addition
+            (never a mixed &ldquo;mass balance&rdquo; allocation).
           </p>
         </div>
       </div>

@@ -14,4 +14,4 @@ ClearThread's code is licensed under **MIT** (see `package.json`), which applies
 
 ## Disclaimer
 
-ClearThread is an offline pre-shipment **triage aid** over dated public snapshots. An `XPCC_OWNERSHIP_EXPOSURE` flag indicates a documented equity/administrative path to XPCC per C4ADS *Long Shadows* and is **not** a legal determination or an assertion that an unlisted subsidiary is directly named on the UFLPA Entity List.
+ClearThread is an offline pre-shipment **triage aid** over dated public snapshots. An `XPCC_OWNERSHIP_EXPOSURE` flag indicates a path of C4ADS *Long Shadows* equity links ending at an XPCC-prefixed root, joined to XPCC by one ClearThread-derived organ link (an explicit assumption, `derived: true`). It is **not** a legal determination or an assertion that an unlisted subsidiary is directly named on the UFLPA Entity List.

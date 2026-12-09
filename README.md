@@ -15,7 +15,7 @@ A Sri Lankan T-shirt exporter buys yarn spun from Chinese cotton. ClearThread sh
 > **Verify Every Claim & Control Benchmark:** [`CLAIMS.md`](CLAIMS.md) · [`controls/RESULTS.md`](controls/RESULTS.md) (`12/12` hand-written control cases, 9 that must be flagged and 3 that must stay clear, pass with identical results on Node `.rl` & WASM `:memory:`)  
 > **Disclaimer:** Triage aid over dated public snapshots. Not a legal determination.
 
-![ClearThread — Connected Private BOM to Public 5-Hop XPCC Ownership Traversal](docs/hero-connected-graph.png)
+![ClearThread — Private BOM joined to a public XPCC exposure path (5 equity hops + 1 derived organ link, 26.01%)](docs/hero-connected-graph.png)
 
 ---
 
@@ -105,7 +105,7 @@ relate --snapshot-format markdown --markdown-body-properties body -d ./case-vaul
 
 ### Direct `relate -d store/clearthread.rl` Queries (Copy-Paste)
 
-**1) Trace the real 5-hop Jinan Chuangjin Cotton (Shandong) → XPCC chain (`6` total hops, ~26.01% stake):**
+**1) Trace Jinan Chuangjin Cotton (Shandong) → XPCC (5 equity hops + 1 derived organ link = `6` hops, ~26.01% stake):**
 ```bash
 relate -d store/clearthread.rl --read-only "
 MATCH p = (e:LegalEntity {id: 'NK-2SNXYZD85AWv2cZMoyTRhW'})-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity)
@@ -166,7 +166,7 @@ Example agent MCP session over `store/clearthread.rl`:
 ```bash
 npm run typecheck
 npm test                   # Dual-engine Vitest: @relate/relate (.rl) + @relate/relate-wasm (:memory:) + 12-case control benchmark
-npm run benchmark:controls # Re-runs all 12 ground-truth control cases across both engines -> controls/RESULTS.md
+npm run benchmark:controls # Re-runs the 12 hand-written regression control cases on both engines -> controls/RESULTS.md
 npm run build              # Production Vite bundle -> web/dist
 npm run build:store        # Rebuilds store/clearthread.rl (same graph; Relate's internal file names differ, so git shows it changed) & web/public/seed.json (byte-identical)
 npm run fetch:data         # Refreshes raw DHS, CBP and OpenSanctions C4ADS snapshots into data/raw/ (pulls the latest versions, so counts and results can change)

@@ -15,7 +15,7 @@ const TRY_CHIPS = [
   {
     query: "Hangzhou Tianhe Cotton",
     label: "Hangzhou Tianhe Cotton",
-    tag: "Zhejiang (outside XJ) · 5 hops",
+    tag: "Zhejiang (outside XJ) · 5+1 hops",
   },
   {
     query: "Aksu Yongheng Cotton Industry",
@@ -30,7 +30,7 @@ const TRY_CHIPS = [
   {
     query: "Jinan Chuangjin Cotton Co",
     label: "Jinan Chuangjin Cotton",
-    tag: "Shandong FTZ · 5 hops",
+    tag: "Shandong FTZ · 5+1 hops",
   },
   {
     query: "Fictional South-India Cotton Ginners (Demo)",

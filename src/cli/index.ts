@@ -27,7 +27,7 @@ Usage:
 Options:
   --store <path>          Relate .rl store path (default: store/clearthread.rl)
   --seed <path>           Seed JSON path for entity matching (default: web/public/seed.json)
-  --confirm-top           Confirm top candidate match per supplier (for automated triage)
+  --confirm-top           Confirm the top candidate for every supplier (demo/testing; in real use a person confirms each match)
   --confirm <supId=entId> Confirm a specific supplier->entity match (repeatable)
   --carded-yield <num>    Carded spinning yield (default: ${DEFAULT_YIELD_CONFIG.carded})
   --combed-yield <num>    Combed spinning yield (default: ${DEFAULT_YIELD_CONFIG.combed})
@@ -270,7 +270,7 @@ function main(): void {
       return;
     }
 
-    console.log("ClearThread v3.1 — UFLPA Pre-Shipment Triage Report");
+    console.log("ClearThread — UFLPA Pre-Shipment Triage Report");
     console.log(
       `Snapshots: UFLPA ${seedPayload.meta.uflpa_fetched_at} | CBP WRO ${seedPayload.meta.wro_fetched_at} (data ${seedPayload.meta.wro_dataset_updated_at}) | C4ADS ${seedPayload.meta.c4ads_version}`
     );

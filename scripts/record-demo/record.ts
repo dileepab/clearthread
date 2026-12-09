@@ -217,7 +217,7 @@ const CURSOR_AND_HOOK_INIT_SCRIPT = `
         <h1>Trace Every Cotton Tier &amp; Spinning Lot Quantity — Offline, on One Laptop</h1>
         <p>ClearThread joins private exporter BOMs with 3,032 real corporate ownership &amp; federal list records 100% locally on Relate by Neo4j.</p>
         <div class="hook-badges">
-          <span class="hook-badge">5-Hop Equity QPP Trace</span>
+          <span class="hook-badge">5 Equity Hops + 1 Derived Link (QPP)</span>
           <span class="hook-badge">Lot Quantity Cross-Check</span>
           <span class="hook-badge">Single-File .rl + :memory: WASM + Markdown Vault + MCP</span>
         </div>

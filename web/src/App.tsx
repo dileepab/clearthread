@@ -43,7 +43,7 @@ const SCENARIOS: ScenarioPreset[] = [
   {
     id: "scenario-a",
     label: "Scenario A: Hidden Ownership",
-    subtitle: "Jinan Chuangjin Cotton (Shandong) -> 5 hops -> XPCC",
+    subtitle: "Jinan Chuangjin Cotton (Shandong) -> 5 equity hops + 1 derived link -> XPCC",
     filename: "a-hidden-ownership.csv",
     csv: scenarioACsv,
   },
@@ -57,7 +57,7 @@ const SCENARIOS: ScenarioPreset[] = [
   {
     id: "scenario-c",
     label: "Scenario C: Clean Control",
-    subtitle: "Verified non-Xinjiang + reconciled combed yarn",
+    subtitle: "Declared non-Xinjiang origin, no XPCC path + reconciled combed yarn",
     filename: "c-clean-control.csv",
     csv: scenarioCCsv,
   },

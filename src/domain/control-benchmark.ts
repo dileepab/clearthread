@@ -46,7 +46,7 @@ export interface ControlBenchmarkSummary {
 const JINAN_CHUANGJIN_ID = "NK-2SNXYZD85AWv2cZMoyTRhW";
 
 /**
- * Deterministic 12-case ground-truth control benchmark spanning all Check A verdict tiers,
+ * 12 hand-written regression control cases (written alongside the build, including the demo cases) spanning all Check A verdict tiers,
  * cross-script matching, upper-bound undisclosed equity %, human-in-the-loop gating,
  * hard-negative non-Xinjiang cotton mills, and Check B yield reconciliation.
  */
@@ -344,7 +344,7 @@ export function runControlBenchmark(
       input: "Tirupur Cotton Spinning Mills Pvt Ltd",
       expected: "CLEAR (0 matches)",
       actual,
-      evidence: "Generic 'Cotton' / 'Spinning Mills' tokens do not cause false positives",
+      evidence: "This name returns 0 candidates despite the shared 'Cotton' / 'Spinning Mills' tokens",
       passed,
       elapsedMs,
     });

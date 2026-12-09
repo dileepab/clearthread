@@ -98,7 +98,7 @@ export function exportInvestigationVault(
     "---",
     "type: Vault",
     'name: "README"',
-    'case_tool: "ClearThread v3.1"',
+    'case_tool: "ClearThread"',
     `uflpa_fetched_at: ${serializeScalar(meta.uflpa_fetched_at)}`,
     `wro_fetched_at: ${serializeScalar(meta.wro_fetched_at)}`,
     `c4ads_version: ${serializeScalar(meta.c4ads_version)}`,
@@ -365,6 +365,14 @@ export function exportInvestigationVault(
           name_pinyin: ent.name_pinyin,
           address: ent.address,
           is_xpcc_root: ent.is_xpcc_root,
+          ...(ent.organOf.size > 0
+            ? {
+                derived_organ_bridge: true,
+                organ_bridge_basis: Array.from(ent.organOf.values())
+                  .map((b) => b.basis)
+                  .join("; "),
+              }
+            : {}),
         },
         {
           OWNED_BY: Array.from(ent.ownedBy.values()).map((x) => x.target),
@@ -382,7 +390,7 @@ export function exportInvestigationVault(
           ),
           ...Array.from(ent.organOf.values()).map(
             (b) =>
-              `- **Subordinate Organ Of:** ${b.target} (${b.basis} · [C4ADS record](${b.source_url})${b.scope_url ? ` · [CBP WRO scope](${b.scope_url})` : ""})`
+              `- **Subordinate Organ Of (DERIVED link: an explicit assumption by ClearThread, not an equity record):** ${b.target} (basis: ${b.basis} · [C4ADS record](${b.source_url})${b.scope_url ? ` · [CBP WRO scope](${b.scope_url})` : ""})`
           ),
         ]
           .filter(Boolean)

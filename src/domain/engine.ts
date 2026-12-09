@@ -108,6 +108,8 @@ export interface GroupedExposureRoute {
   primary: OwnershipPathMatch;
   listNames: string[];
   listIds: string[];
+  /** Effective date per list, aligned with listNames (lists can have different dates). */
+  listDates: string[];
 }
 
 export function groupExposurePaths(
@@ -125,6 +127,7 @@ export function groupExposurePaths(
     if (existing) {
       if (!existing.listNames.includes(p.list_name)) {
         existing.listNames.push(p.list_name);
+        existing.listDates.push(p.effective_date);
       }
       if (!existing.listIds.includes(p.list_id)) {
         existing.listIds.push(p.list_id);
@@ -135,11 +138,16 @@ export function groupExposurePaths(
         primary: p,
         listNames: [p.list_name],
         listIds: [p.list_id],
+        listDates: [p.effective_date],
       });
     }
   }
   for (const g of map.values()) {
-    g.listNames.sort((a, b) => b.localeCompare(a)); // DHS UFLPA before CBP WRO
+    const byName = g.listNames
+      .map((name, i) => ({ name, date: g.listDates[i] }))
+      .sort((a, b) => b.name.localeCompare(a.name)); // DHS UFLPA before CBP WRO
+    g.listNames = byName.map((x) => x.name);
+    g.listDates = byName.map((x) => x.date);
     g.listIds.sort((a, b) => b.localeCompare(a));
   }
   return Array.from(map.values());
