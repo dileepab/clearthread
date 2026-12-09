@@ -146,6 +146,17 @@ function assertBatchScenarios(
   expect(postSwap.check_a_verdict).toBe("XPCC_OWNERSHIP_EXPOSURE");
 }
 
+function findRelateCli(): string | null {
+  const defaultBin = path.join(os.homedir(), ".local", "bin", "relate");
+  if (fs.existsSync(defaultBin)) return defaultBin;
+  try {
+    execFileSync("relate", ["--version"], { stdio: "ignore" });
+    return "relate";
+  } catch {
+    return null;
+  }
+}
+
 describe("ClearThread Dual-Engine P0 + P1 Suite", () => {
   it("scores cross-script pinyin+trigram supplier matches accurately without false positives", () => {
     const seed = JSON.parse(fs.readFileSync(SEED_PATH, "utf8")) as SeedPayload;
@@ -218,8 +229,12 @@ describe("ClearThread Dual-Engine P0 + P1 Suite", () => {
       ).toContain("XPCC_OWNERSHIP_EXPOSURE");
 
       // Verify `relate` CLI opens the exported Markdown Vault cleanly and traverses relationships
-      const relateBin = path.join(os.homedir(), ".local", "bin", "relate");
-      if (fs.existsSync(relateBin)) {
+      const relateBin = findRelateCli();
+      if (!relateBin) {
+        console.warn(
+          "[vault check] relate CLI not found in ~/.local/bin or on PATH; skipped the CLI query of the exported vault."
+        );
+      } else {
         const rawOut = execFileSync(
           relateBin,
           [

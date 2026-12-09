@@ -1,9 +1,10 @@
-# ClearThread — Pre-Registered 12-Case Control Benchmark
+# ClearThread — 12-Case Control Benchmark
 
 Deterministic ground-truth evaluation across **both** embedded Relate engines (`@relate/relate@1.5.0` single-file `.rl` and `@relate/relate-wasm@1.5.0` `:memory:`) over the committed public risk snapshots.
 
 - **Dataset Snapshot:** `3,032` LegalEntities · `2,891` `:OWNED_BY` edges · `22` `:SUBORDINATE_ORGAN_OF` bridges · `246` `:LISTED_ON` citations (`DHS UFLPA 2026-12-05`, `CBP WRO 2026-12-05`, `OpenSanctions C4ADS 20261119132333-cbq`)
 - **Reproduce Command:** `npm run benchmark:controls` (and `npm test`)
+- **Cases:** 12 hand-written cases (9 that must be flagged, 3 that must stay clear), written alongside the build and including the demo cases, so precision and recall here describe this fixed set only.
 
 ## Summary Metrics
 

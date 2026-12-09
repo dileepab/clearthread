@@ -21,7 +21,7 @@ const WASM_PATH = path.join(
   "relate_bg.wasm"
 );
 
-describe("ClearThread 12-Case Pre-Registered Control Benchmark", () => {
+describe("ClearThread 12-Case Control Benchmark", () => {
   it("achieves 12/12 pass (100% precision, 100% recall, 0 FP) with exact Node .rl vs WASM :memory: parity", async () => {
     const seed = JSON.parse(fs.readFileSync(SEED_PATH, "utf8")) as SeedPayload;
     const batchCsv = fs.readFileSync(BATCH_CSV_PATH, "utf8");

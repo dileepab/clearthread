@@ -130,6 +130,26 @@ function parseArgs(argv: string[]): {
   };
 }
 
+/**
+ * Opens a Relate store and explains the most likely open failure for someone following the README:
+ * relate CLI v1.6.0+ upgrades a store in place when it opens it without --read-only, and the pinned
+ * @relate/relate@1.5.0 then fails to open it with a bare "internal error" (no detail is exposed).
+ */
+function openStore(storePath: string, options?: { readOnly?: boolean }): Database {
+  try {
+    return Database.open(storePath, options);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `Could not open the Relate store (${message}).\n` +
+        "If a relate CLI v1.6.0 or newer opened store/clearthread.rl without --read-only, it upgraded the file " +
+        "in place to a snapshot format @relate/relate@1.5.0 cannot read.\n" +
+        "Restore the committed copy with: git checkout store/clearthread.rl",
+      { cause: err }
+    );
+  }
+}
+
 function main(): void {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.command !== "screen" && opts.command !== "lookup") {
@@ -149,7 +169,7 @@ function main(): void {
     if (!queryArg) {
       throw new Error('Missing "<supplier name>" argument for lookup.');
     }
-    const db = Database.open(opts.storePath);
+    const db = openStore(opts.storePath, { readOnly: true });
     const conn = db.connect();
     const runner = createNodeRunner(conn);
     const res = screenSingleSupplier(runner, seedPayload.entities, queryArg);
@@ -213,7 +233,7 @@ function main(): void {
   fs.copyFileSync(opts.storePath, tmpRl);
 
   try {
-    const db = Database.open(tmpRl);
+    const db = openStore(tmpRl);
     const conn = db.connect();
     const runner = createNodeRunner(conn);
     loadBomBatch(runner, batch);

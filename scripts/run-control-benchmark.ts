@@ -41,12 +41,13 @@ function renderMarkdown(
   });
 
   return [
-    "# ClearThread — Pre-Registered 12-Case Control Benchmark",
+    "# ClearThread — 12-Case Control Benchmark",
     "",
     "Deterministic ground-truth evaluation across **both** embedded Relate engines (`@relate/relate@1.5.0` single-file `.rl` and `@relate/relate-wasm@1.5.0` `:memory:`) over the committed public risk snapshots.",
     "",
     `- **Dataset Snapshot:** \`${seed.meta.entity_count.toLocaleString()}\` LegalEntities · \`${seed.meta.ownership_edge_count.toLocaleString()}\` \`:OWNED_BY\` edges · \`${seed.meta.organ_bridge_count}\` \`:SUBORDINATE_ORGAN_OF\` bridges · \`${seed.meta.listed_edge_count}\` \`:LISTED_ON\` citations (\`DHS UFLPA ${seed.meta.uflpa_fetched_at}\`, \`CBP WRO ${seed.meta.wro_fetched_at}\`, \`OpenSanctions C4ADS ${seed.meta.c4ads_version}\`)`,
     `- **Reproduce Command:** \`npm run benchmark:controls\` (and \`npm test\`)`,
+    "- **Cases:** 12 hand-written cases (9 that must be flagged, 3 that must stay clear), written alongside the build and including the demo cases, so precision and recall here describe this fixed set only.",
     "",
     "## Summary Metrics",
     "",

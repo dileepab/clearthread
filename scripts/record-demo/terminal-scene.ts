@@ -28,7 +28,7 @@ export function captureRealCliOutputs(rootDir: string, workDir: string): RealCli
   fs.rmSync(vaultDir, { recursive: true, force: true });
 
   const relateTraceCmd =
-    'relate -d store/clearthread.rl "MATCH (po:PurchaseOrder {id: \'PO-CT-2041\'})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)-[:CANDIDATE_MATCH {confirmed:true}]->(e:LegalEntity) MATCH p=(e)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity) MATCH (top)-[:LISTED_ON]->(l:List) RETURN po.id, s.raw_name, length(p) AS hops, round(reduce(x=1.0,r IN relationships(p)|x*coalesce(r.pct,1.0))*10000)/100 AS stake_pct, l.name"';
+    'relate -d store/clearthread.rl --read-only "MATCH (po:PurchaseOrder {id: \'PO-CT-2041\'})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)-[:CANDIDATE_MATCH {confirmed:true}]->(e:LegalEntity) MATCH p=(e)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity) MATCH (top)-[:LISTED_ON]->(l:List) RETURN po.id, s.raw_name, length(p) AS hops, round(reduce(x=1.0,r IN relationships(p)|x*coalesce(r.pct,1.0))*10000)/100 AS stake_pct, l.name"';
 
   const relateTraceOut = execFileSync(
     "relate",
@@ -37,6 +37,7 @@ export function captureRealCliOutputs(rootDir: string, workDir: string): RealCli
       "table",
       "-d",
       path.join(rootDir, "store", "clearthread.rl"),
+      "--read-only",
       `MATCH (po:PurchaseOrder {id: 'PO-CT-2041'})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)-[:CANDIDATE_MATCH {confirmed:true}]->(e:LegalEntity) MATCH p=(e)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity) MATCH (top)-[:LISTED_ON]->(l:List) RETURN po.id AS po, s.raw_name AS supplier, length(p) AS hops, round(reduce(x=1.0,r IN relationships(p)|x*coalesce(r.pct,1.0))*10000)/100 AS stake_pct, l.name AS list ORDER BY list`,
     ],
     { cwd: rootDir, encoding: "utf8" }

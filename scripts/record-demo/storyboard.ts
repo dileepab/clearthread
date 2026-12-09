@@ -13,8 +13,8 @@ export const BEATS: BeatSpec[] = [
   {
     id: "1a",
     scene: 1,
-    text: "U.S. Customs detains garment containers under U-F-L-P-A unless exporters prove every cotton tier and lot quantity—without fifty-thousand-dollar cloud software.",
-    caption: "U.S. Customs detains containers under UFLPA unless cotton tiers & quantities reconcile.",
+    text: "Under U-F-L-P-A, U.S. Customs can detain garments linked to Xinjiang cotton, and importers must know every tier of their supply chain—so they ask exporters to trace it.",
+    caption: "UFLPA: CBP can detain Xinjiang-linked garments; importers must know every cotton tier.",
     pauseAfterSec: 0.35,
   },
   {

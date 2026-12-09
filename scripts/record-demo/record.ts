@@ -214,11 +214,11 @@ const CURSOR_AND_HOOK_INIT_SCRIPT = `
       hook.id = "__demo-hook";
       hook.innerHTML = \`
         <span class="hook-kicker">U.S. Customs Port Detention Risk (UFLPA)</span>
-        <h1>Prove Every Cotton Tier &amp; Spinning Lot Quantity — Without $50k/yr Cloud SaaS</h1>
+        <h1>Trace Every Cotton Tier &amp; Spinning Lot Quantity — Offline, on One Laptop</h1>
         <p>ClearThread joins private exporter BOMs with 3,032 real corporate ownership &amp; federal list records 100% locally on Relate by Neo4j.</p>
         <div class="hook-badges">
           <span class="hook-badge">5-Hop Equity QPP Trace</span>
-          <span class="hook-badge">CBP Lot Quantity Reconciliation</span>
+          <span class="hook-badge">Lot Quantity Cross-Check</span>
           <span class="hook-badge">Single-File .rl + :memory: WASM + Markdown Vault + MCP</span>
         </div>
       \`;
