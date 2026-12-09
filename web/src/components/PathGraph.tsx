@@ -1,9 +1,36 @@
-import React, { useId, useState } from "react";
+import React, { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   formatEffectiveStake,
+  formatEquityPct,
   groupExposurePaths,
 } from "../../../src/domain/engine.js";
+import { XPCC_NAME_PREFIX } from "../../../src/domain/queries.js";
 import type { BomPathHop, OwnershipPathMatch } from "../../../src/domain/types.js";
+
+const XPCC_PINYIN_PREFIX = "xin jiang sheng chan jian she bing tuan";
+
+/**
+ * Many XPCC entities share the long 新疆生产建设兵团 prefix, so a truncated card title would show
+ * only that prefix. On the card, abbreviate it to "XPCC·" so the distinctive tail stays visible
+ * (the tooltip and hop list keep the full name).
+ */
+function cardTitle(title: string): string {
+  if (title.startsWith(XPCC_NAME_PREFIX) && title.length > XPCC_NAME_PREFIX.length) {
+    return `XPCC·${title.slice(XPCC_NAME_PREFIX.length)}`;
+  }
+  // The same for English names, e.g. "Xinjiang Production and Construction Corps FRUIT ...".
+  const english = /^Xinjiang Production (?:and|&) Construction Corps?\b[\s,.]*/i.exec(title);
+  return english && title.length > english[0].length
+    ? `XPCC ${title.slice(english[0].length)}`
+    : title;
+}
+
+function cardSubtitle(subtitle: string): string {
+  const lower = subtitle.toLowerCase();
+  return lower.startsWith(`${XPCC_PINYIN_PREFIX} `)
+    ? `… ${subtitle.slice(XPCC_PINYIN_PREFIX.length + 1)}`
+    : subtitle;
+}
 
 interface PathGraphProps {
   paths: OwnershipPathMatch[];
@@ -28,6 +55,38 @@ const MONTH_ABBR: Record<string, string> = {
   november: "Nov",
   december: "Dec",
 };
+
+/**
+ * SVG text that is squeezed to maxWidth only when its rendered width is larger, so labels between
+ * two graph cards (e.g. SOURCED_FROM, MATCH 100%) are never covered by the cards.
+ */
+function FitText({
+  maxWidth,
+  children,
+  ...props
+}: React.SVGProps<SVGTextElement> & { maxWidth: number }) {
+  const ref = useRef<SVGTextElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.removeAttribute("textLength");
+    el.removeAttribute("lengthAdjust");
+    if (Number.isFinite(maxWidth) && el.getComputedTextLength() > maxWidth) {
+      el.setAttribute("textLength", String(maxWidth));
+      el.setAttribute("lengthAdjust", "spacingAndGlyphs");
+    }
+  });
+  return (
+    <text ref={ref} {...props}>
+      {children}
+    </text>
+  );
+}
+
+/** First alternative name that adds something to the main name (some records repeat it). */
+function altName(name: string, ...candidates: Array<string | undefined>): string {
+  return candidates.find((c) => c && c.trim() && c.trim() !== name.trim()) ?? "";
+}
 
 /**
  * Shortens long verbose month strings (e.g. "January 15, 2025" -> "Jan 15, 2025")
@@ -226,7 +285,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
 
   const matchPctLabel =
     typeof primary.match_score === "number"
-      ? `MATCH ${(primary.match_score * 100).toFixed(0)}%`
+      ? `MATCH ${(primary.match_score * 100).toFixed(1).replace(/\.0$/, "")}%`
       : "CONFIRMED";
   const matchSubLabel =
     mode === "quick-screen"
@@ -235,9 +294,11 @@ export const PathGraph: React.FC<PathGraphProps> = ({
 
   if (isDirectListing) {
     const sub =
-      primary.matched_entity_pinyin ||
-      primary.matched_entity_en ||
-      primary.matched_entity_id;
+      altName(
+        primary.matched_entity_name,
+        primary.matched_entity_pinyin,
+        primary.matched_entity_en
+      ) || primary.matched_entity_id;
     chainNodes.push({
       key: `ent-${primary.matched_entity_id}`,
       badge: "DIRECT LISTED ENTITY",
@@ -256,13 +317,13 @@ export const PathGraph: React.FC<PathGraphProps> = ({
     primary.hops.forEach((hop, idx) => {
       if (idx === 0) {
         const fromSub =
-          hop.from.name_pinyin || hop.from.name_en || hop.from.id;
+          altName(hop.from.name, hop.from.name_pinyin, hop.from.name_en) || hop.from.id;
         chainNodes.push({
           key: `ent-${hop.from.id}`,
           badge: "PUBLIC ENTITY",
           title: hop.from.name,
           subtitle: fromSub,
-          fullTooltip: `${hop.from.name}${hop.from.name_pinyin ? ` — ${hop.from.name_pinyin}` : ""}`,
+          fullTooltip: `${hop.from.name}${fromSub !== hop.from.id ? ` — ${fromSub}` : ""}`,
           tone: "entity",
         });
         chainEdges.push({
@@ -274,7 +335,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
       }
 
       const isXpccTarget = hop.to.id === primary.listed_entity_id;
-      const toSub = hop.to.name_en || hop.to.name_pinyin || hop.to.id;
+      const toSub = altName(hop.to.name, hop.to.name_en, hop.to.name_pinyin) || hop.to.id;
       chainNodes.push({
         key: `ent-${hop.to.id}-${idx}`,
         badge: isXpccTarget
@@ -292,13 +353,13 @@ export const PathGraph: React.FC<PathGraphProps> = ({
         label: hop.edge.derived
           ? "ORGAN"
           : hop.edge.pct !== null
-            ? `${(hop.edge.pct * 100).toFixed(0)}%`
+            ? formatEquityPct(hop.edge.pct).replace(/\.0%$/, "%")
             : "?%",
         sublabel: hop.edge.derived
           ? "derived: true"
           : hop.edge.pct !== null
             ? "OWNED_BY"
-            : "pct undisclosed",
+            : "undisclosed",
         styleKind: hop.edge.derived ? "derived" : "equity",
         hopIndex: idx,
         sourceUrl: hop.edge.source_url,
@@ -324,7 +385,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
         : compactDateLabel(activeGroup.listDates[0] ?? primary.effective_date),
     styleKind: "equity",
     hopIndex: null,
-    sourceUrl: primary.source_url,
+    sourceUrl: activeGroup.listUrls[0] ?? primary.source_url,
   });
 
   // Serpentine 2D grid layout (up to 5 cards per row)
@@ -574,7 +635,9 @@ export const PathGraph: React.FC<PathGraphProps> = ({
             let midX: number;
             let pillY: number;
             let subY: number;
-            const pillW = edge.label.length > 7 ? 74 : 58;
+            // Labels between two cards in a row must fit the gap (gapX); squeeze long ones
+            // (e.g. SOURCED_FROM, MATCH 100%) instead of letting the cards cover them.
+            const pillW = Math.min(edge.label.length > 7 ? 74 : 58, sameRow ? gapX - 8 : 74);
 
             if (sameRow && goingRight) {
               const x1 = fromPos.x + nodeWidth;
@@ -661,30 +724,32 @@ export const PathGraph: React.FC<PathGraphProps> = ({
                   rx={4}
                   className={pillClass}
                 />
-                <text
+                <FitText
+                  maxWidth={pillW - 6}
                   x={midX}
                   y={pillY + 14}
                   textAnchor="middle"
                   className="edge-pill-text"
                 >
                   {edge.label}
-                </text>
-                <text
+                </FitText>
+                <FitText
+                  maxWidth={sameRow ? gapX - 8 : Number.POSITIVE_INFINITY}
                   x={midX}
                   y={subY}
                   textAnchor="middle"
                   className="edge-subtext"
                 >
                   {edge.sublabel}
-                </text>
+                </FitText>
               </g>
             );
           })}
 
           {chainNodes.map((node, idx) => {
             const { x, y } = nodeCoords(idx);
-            const displayTitle = truncateVisual(node.title, 20);
-            const displaySubtitle = truncateVisual(node.subtitle, 23);
+            const displayTitle = truncateVisual(cardTitle(node.title), 20);
+            const displaySubtitle = truncateVisual(cardSubtitle(node.subtitle), 23);
             return (
               <g key={node.key} className={`svg-node tone-${node.tone}`}>
                 <title>{node.fullTooltip}</title>
@@ -722,7 +787,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
             ? `${selectedHop.edge.source} (${selectedHop.edge.basis ?? "XPCC organ"})`
             : `${selectedHop.edge.source} (${
                 selectedHop.edge.pct !== null
-                  ? `${(selectedHop.edge.pct * 100).toFixed(1)}% equity`
+                  ? `${formatEquityPct(selectedHop.edge.pct)} equity`
                   : "equity % undisclosed"
               })`}{" "}
           ·{" "}
@@ -766,17 +831,20 @@ export const PathGraph: React.FC<PathGraphProps> = ({
             </span>
             <span className="tag tag-equity">LISTED_ON</span>
           </div>
-          <p className="hop-meta">
-            Official Source:{" "}
-            <a
-              href={primary.source_url}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {primary.source_url}
-            </a>
-            {primary.fetched_at ? ` · Snapshot fetched ${primary.fetched_at}` : ""}
-          </p>
+          {activeGroup.listNames.map((name, i) => {
+            const url = activeGroup.listUrls[i] || primary.source_url;
+            return (
+              <p className="hop-meta" key={name}>
+                {activeGroup.listNames.length > 1 ? `${name} source: ` : "Official Source: "}
+                <a href={url} target="_blank" rel="noopener noreferrer">
+                  {url}
+                </a>
+                {i === activeGroup.listNames.length - 1 && primary.fetched_at
+                  ? ` · Snapshot fetched ${primary.fetched_at}`
+                  : ""}
+              </p>
+            );
+          })}
         </div>
       ) : null}
 
@@ -810,7 +878,7 @@ export const PathGraph: React.FC<PathGraphProps> = ({
                     {hop.edge.derived
                       ? "SUBORDINATE_ORGAN_OF (derived)"
                       : hop.edge.pct !== null
-                        ? `OWNED_BY ${(hop.edge.pct * 100).toFixed(1)}%`
+                        ? `OWNED_BY ${formatEquityPct(hop.edge.pct)}`
                         : "OWNED_BY (pct undisclosed)"}
                   </span>
                 </button>

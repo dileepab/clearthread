@@ -7,6 +7,7 @@ import {
   createNodeRunner,
   evaluateAllPos,
   formatEffectiveStake,
+  formatEquityPct,
   groupExposurePaths,
   loadBomBatch,
   runWhatIfSupplierSwap,
@@ -32,7 +33,8 @@ Options:
   --carded-yield <num>    Carded spinning yield (default: ${DEFAULT_YIELD_CONFIG.carded})
   --combed-yield <num>    Combed spinning yield (default: ${DEFAULT_YIELD_CONFIG.combed})
   --what-if <po:lot:name> Simulate counterfactual supplier swap via Relate begin/rollback
-  --export-vault <dir>    Export investigation as a Relate Markdown Vault (Obsidian-compatible)
+  --export-vault <dir>    Export investigation as a Relate Markdown Vault (Obsidian-compatible);
+                          <dir> must be new, empty or an earlier ClearThread vault (it is replaced)
   --json                  Output structured JSON report
   -h, --help              Show this help
 `);
@@ -104,7 +106,11 @@ function parseArgs(argv: string[]): {
       }
       whatIf = { poId, lotId, replacementName };
     } else if (tok === "--export-vault") {
-      exportVaultDir = path.resolve(args.shift() ?? "");
+      const dir = args.shift();
+      if (!dir || dir.startsWith("-")) {
+        throw new Error("--export-vault needs a folder path, e.g. --export-vault ./case-vault-out");
+      }
+      exportVaultDir = path.resolve(dir);
     } else if (tok === "--json") {
       json = true;
     } else if (!tok.startsWith("-") && !csvPath) {
@@ -202,7 +208,7 @@ function main(): void {
           for (const hop of p.hops) {
             const label = hop.edge.derived
               ? `SUBORDINATE_ORGAN_OF [derived: ${hop.edge.basis ?? "XPCC"}]`
-              : `OWNED_BY (${hop.edge.pct !== null ? `${(hop.edge.pct * 100).toFixed(1)}%` : "pct undisclosed"})`;
+              : `OWNED_BY (${hop.edge.pct !== null ? formatEquityPct(hop.edge.pct) : "pct undisclosed"})`;
             const scopeNote = hop.edge.scope_url ? ` | scope: ${hop.edge.scope_url}` : "";
             console.log(
               `        ${hop.from.name} --[${label}]--> ${hop.to.name} (${hop.edge.source_url}${scopeNote})`
@@ -316,7 +322,7 @@ function main(): void {
           for (const hop of p.hops) {
             const label = hop.edge.derived
               ? `SUBORDINATE_ORGAN_OF [derived: ${hop.edge.basis ?? "XPCC"}]`
-              : `OWNED_BY (${hop.edge.pct !== null ? `${(hop.edge.pct * 100).toFixed(1)}%` : "pct undisclosed"})`;
+              : `OWNED_BY (${hop.edge.pct !== null ? formatEquityPct(hop.edge.pct) : "pct undisclosed"})`;
             const scopeNote = hop.edge.scope_url ? ` | scope: ${hop.edge.scope_url}` : "";
             console.log(
               `        ${hop.from.name} --[${label}]--> ${hop.to.name} (${hop.edge.source_url}${scopeNote})`
@@ -362,4 +368,9 @@ function main(): void {
   }
 }
 
-main();
+try {
+  main();
+} catch (err) {
+  console.error(`clearthread: ${err instanceof Error ? err.message : String(err)}`);
+  process.exitCode = 1;
+}

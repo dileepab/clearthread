@@ -25,7 +25,7 @@ import { findCandidateEntities } from "../src/domain/matching.js";
 import { CBP_XPCC_WRO_URL } from "../src/domain/queries.js";
 import { seedWasmDb } from "../src/domain/seed-loader.js";
 import type { SeedPayload } from "../src/domain/types.js";
-import { exportInvestigationVault } from "../src/domain/vault-export.js";
+import { assertSafeVaultDir, exportInvestigationVault } from "../src/domain/vault-export.js";
 
 const ROOT = process.cwd();
 const RL_PATH = path.join(ROOT, "store", "clearthread.rl");
@@ -124,6 +124,10 @@ function assertBatchScenarios(
     expect(pathMatch.hops[5].edge.derived).toBe(true);
     expect(pathMatch.hops[5].edge.source_url).toContain("opensanctions.org/entities/NK-");
     expect(pathMatch.hops[5].edge.scope_url).toBe(CBP_XPCC_WRO_URL);
+    // CBP's CSV links the XPCC WRO row to a Sept 2020 release that never names XPCC.
+    expect(pathMatch.source_url).toBe(
+      pathMatch.list_id === "CBP_WRO" ? CBP_XPCC_WRO_URL : "https://www.dhs.gov/uflpa-entity-list"
+    );
   }
 
   // Configurable carded yield override (0.90) adjusts Check B deterministically
@@ -183,6 +187,44 @@ describe("ClearThread Dual-Engine P0 + P1 Suite", () => {
       "Fictional Madurai Clean Ginners (Demo)",
     ]) {
       expect(findCandidateEntities(cleanName, seed.entities)).toHaveLength(0);
+    }
+  });
+
+  it("refuses to export a vault into a folder it would wrongly delete", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "clearthread-vault-guard-"));
+    try {
+      const other = path.join(tmpDir, "notes");
+      fs.mkdirSync(other);
+      fs.writeFileSync(path.join(other, "keep.txt"), "user file");
+      expect(() => assertSafeVaultDir(other)).toThrow(/not empty/);
+      expect(() => assertSafeVaultDir(process.cwd())).toThrow(/Refusing/);
+      expect(() => assertSafeVaultDir(path.dirname(process.cwd()))).toThrow(/Refusing/);
+      expect(() => assertSafeVaultDir(os.homedir())).toThrow(/Refusing/);
+      // Other spellings of the current folder: letter case (case-insensitive macOS volumes only).
+      const upper = process.cwd().toUpperCase();
+      if (upper !== process.cwd() && fs.existsSync(upper)) {
+        expect(() => assertSafeVaultDir(upper)).toThrow(/Refusing/);
+      }
+      const linkToCwd = path.join(tmpDir, "link-to-cwd");
+      fs.symlinkSync(process.cwd(), linkToCwd);
+      expect(() => assertSafeVaultDir(linkToCwd)).toThrow(/Refusing/);
+      expect(() => assertSafeVaultDir(path.join(tmpDir, "new-vault"))).not.toThrow();
+      const earlier = path.join(tmpDir, "old-vault");
+      fs.mkdirSync(earlier);
+      fs.writeFileSync(path.join(earlier, "README.md"), '---\ncase_tool: "ClearThread"\n---\n');
+      expect(() => assertSafeVaultDir(earlier)).not.toThrow();
+      // relate drops the quotes when it writes to a vault; that is still an earlier vault.
+      const rewritten = path.join(tmpDir, "rewritten-vault");
+      fs.mkdirSync(rewritten);
+      fs.writeFileSync(path.join(rewritten, "README.md"), "---\ncase_tool: ClearThread\n---\n");
+      expect(() => assertSafeVaultDir(rewritten)).not.toThrow();
+      const finderOnly = path.join(tmpDir, "finder-only");
+      fs.mkdirSync(finderOnly);
+      fs.writeFileSync(path.join(finderOnly, ".DS_Store"), "");
+      expect(() => assertSafeVaultDir(finderOnly)).not.toThrow();
+      expect(fs.readFileSync(path.join(other, "keep.txt"), "utf8")).toBe("user file");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });
 

@@ -40,7 +40,7 @@ ClearThread screens a purchase order's Bill of Materials (BOM) **100% offline on
 - **Why this mode:**
   - `store/clearthread.rl` (**single file**, committed to Git) packages `3,032` real entities, `2,891` equity relationships, `22` XPCC organ bridges, `246` federal list citations, and the 3-PO demo batch into one self-contained artifact judges can query immediately via `relate -d store/clearthread.rl --read-only` or serve to AI agents via `relate serve --database store/clearthread.rl --mcp stdio --read-only`.
   - `@relate/relate-wasm` (**in memory**, inside a dedicated Web Worker with `isWasmTrap` recovery) runs the exact same Cypher queries client-side with zero backend so an exporter's private CSV BOM never leaves their browser tab. **Honest codec note:** `.rl` files rely on the Parquet snapshot codec, which the WASM build omits (`JSON` codec only); therefore the browser deterministically seeds `:memory:` `RelateDb` from `web/public/seed.json` (its SHA-256 is recorded in `web/public/seed.sha256` and checked by `npm test`).
-  - `--snapshot-format markdown` (**directory vault** via `--export-vault`) writes `<Label>/<key>.md` notes with `[[Label/key]]` wikilinks that open natively in both Obsidian and `relate -d ./case-vault-out`.
+  - `--snapshot-format markdown` (**directory vault** via `--export-vault`) writes `<Label>/<key>.md` notes with `[[Label/key]]` wikilinks that open natively in both Obsidian and `relate --snapshot-format markdown --markdown-body-properties body -d ./case-vault-out`.
 - **What the graph models:**
 
 ```cypher
@@ -97,8 +97,10 @@ npx clearthread screen data/sample-boms/po-batch.csv \
   --confirm-top \
   --what-if "PO-CT-2041:LOT-LINT-A1:Fictional Madurai Clean Ginners (Demo)" \
   --export-vault ./case-vault-out
+# (the export replaces ./case-vault-out each time; the folder must be new, empty or an earlier ClearThread vault)
 
 # Query the exported Markdown Vault directly with Relate!
+# (relate 1.6.0 upgrades the vault's .relate/ index in place; re-export before opening it with relate 1.5.0)
 relate --snapshot-format markdown --markdown-body-properties body -d ./case-vault-out \
   "MATCH (po:PurchaseOrder)-[:HAS_SUPPLIER]->(s:Supplier) RETURN po.name, po.check_a_verdict, s.raw_name"
 ```
@@ -195,7 +197,7 @@ See [DATA_LICENSE.md](DATA_LICENSE.md) for full details. Application code is **M
 | Layer | Real or Synthetic | Source | License |
 |---|---|---|---|
 | **UFLPA Entity List** | Real | DHS (`dhs.gov/uflpa-entity-list`) | US Government Public Domain |
-| **CBP WROs & Findings** | Real | CBP (`cbp.gov`) | US Government Public Domain |
+| **CBP WROs & Findings** | Real (rows with Status `Active` only; see [`CLAIMS.md`](CLAIMS.md) limit 7) | CBP (`cbp.gov`) | US Government Public Domain |
 | **Corporate Ownership Graph** | Real | C4ADS *Long Shadows* via OpenSanctions (`20261119132333-cbq`) | **CC BY-NC 4.0** (non-commercial) |
 | **22 XPCC Organ Bridges** | Derived from real roots | Roots beginning with `新疆生产建设兵团` connected via `:SUBORDINATE_ORGAN_OF {derived: true}` | **CC BY-NC 4.0** |
 | **Exporter POs, Lots & kg** | Synthetic (`synthetic: true`) | Fictional Sri Lankan exporter BOMs (linked only to real published entities) | MIT |

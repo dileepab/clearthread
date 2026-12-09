@@ -2,6 +2,16 @@ export const XPCC_ENTITY_ID = "NK-e6SjbjjwYFKG7edsDJucn4";
 export const XPCC_NAME_PREFIX = "新疆生产建设兵团";
 export const CBP_XPCC_WRO_URL =
   "https://www.cbp.gov/newsroom/national-media-release/cbp-issues-detention-order-cotton-products-made-xinjiang-production";
+
+/**
+ * Source link to show for one federal listing. The data keeps CBP's CSV exactly as published, but
+ * that CSV links the XPCC cotton WRO row (2020-11-30) to CBP's Sept 14, 2020 release, which covers
+ * five other WROs and never names XPCC. For that one row we show CBP's Dec 2, 2020 XPCC release.
+ */
+export function listSourceUrl(listedEntityId: string, listId: string, csvUrl: string): string {
+  if (listedEntityId === XPCC_ENTITY_ID && listId === "CBP_WRO") return CBP_XPCC_WRO_URL;
+  return csvUrl;
+}
 export const CBP_XPCC_WRO_QUOTE =
   "The WRO applies to all cotton and cotton products produced by the XPCC and its subordinate entities as well as any products that are made in whole or in part with or derived from that cotton, such as apparel, garments, and textiles.";
 

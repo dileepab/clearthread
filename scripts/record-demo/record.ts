@@ -346,6 +346,49 @@ interface RecordedRange {
   targetDurationSec: number;
 }
 
+interface Clip {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A full-viewport-sized clip starting at document y, moved up if the page ends before it does. */
+async function fullWidthClip(page: Page, y: number): Promise<Clip> {
+  const docH = await page.evaluate(() => document.documentElement.scrollHeight);
+  return { x: 0, y: Math.max(0, Math.min(y, docH - VIEW_H)), width: VIEW_W, height: VIEW_H };
+}
+
+/**
+ * Screenshot a document-coordinate clip. Text blocks that would be cut by the top or bottom
+ * edge are hidden for the shot, so no image ends in half a line of text.
+ */
+async function captureClean(page: Page, filePath: string, clip: Clip): Promise<void> {
+  await page.evaluate(({ y, height }) => {
+    const top = y;
+    const bottom = y + height;
+    const blocks = document.querySelectorAll(
+      "p, li, h1, h2, h3, h4, pre, tr, label, button, .hop-item, .candidate-card, .legend-item"
+    );
+    for (const el of Array.from(blocks)) {
+      const r = el.getBoundingClientRect();
+      const t = r.top + window.scrollY;
+      const b = r.bottom + window.scrollY;
+      if ((t < top && b > top + 1) || (t < bottom - 1 && b > bottom)) {
+        (el as HTMLElement).style.visibility = "hidden";
+        el.setAttribute("data-shot-hidden", "1");
+      }
+    }
+  }, clip);
+  await page.screenshot({ path: filePath, fullPage: true, clip });
+  await page.evaluate(() => {
+    for (const el of Array.from(document.querySelectorAll("[data-shot-hidden]"))) {
+      (el as HTMLElement).style.visibility = "";
+      el.removeAttribute("data-shot-hidden");
+    }
+  });
+}
+
 async function captureStaticVisualAssets(
   browser: Browser,
   cliOutputs: RealCliOutputs
@@ -367,40 +410,66 @@ async function captureStaticVisualAssets(
   await page.locator(".path-svg").waitFor({ timeout: 10_000 });
   await sleep(250);
 
-  // README Hero Screenshot: scroll to PO verdict + full connected Private BOM -> Public XPCC SVG
-  await page.locator(".verdict-card").evaluate((el) =>
-    el.scrollIntoView({ behavior: "instant", block: "start" })
+  // README hero: the PO verdict card and the connected graph, cropped to the app column so the
+  // text stays readable at README width. Gallery 1: the same view at full 1920x1080.
+  const hero = await page.evaluate(() => {
+    const card = document.querySelector(".verdict-card")!.getBoundingClientRect();
+    const graph = document.querySelector(".graph-scroll")!.getBoundingClientRect();
+    const y = card.top + window.scrollY - 16;
+    return {
+      x: Math.max(0, card.left + window.scrollX - 24),
+      y,
+      width: card.width + 48,
+      height: graph.bottom + window.scrollY + 24 - y,
+    };
+  });
+  await captureClean(page, path.join(DOCS_DIR, "hero-connected-graph.png"), hero);
+  await captureClean(
+    page,
+    path.join(OUT_DIR, "gallery-1-ownership-graph.png"),
+    await fullWidthClip(page, hero.y)
   );
-  await sleep(150);
-  await page.screenshot({
-    path: path.join(DOCS_DIR, "hero-connected-graph.png"),
-  });
-  await page.screenshot({
-    path: path.join(OUT_DIR, "gallery-1-ownership-graph.png"),
-  });
 
-  // Gallery 2: Quick Screen Any Supplier showing Aksu Yongheng (<= 51.26%, 2 paths + SVG graph)
+  // Gallery 2: Quick Screen Any Supplier showing Aksu Yongheng (<= 51.26%, 2 paths + SVG graph).
+  // Start at the selected candidate card (Aksu Yongheng), so its graph follows below it.
   await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
   await page.locator("button.try-chip", { hasText: "Aksu Yongheng Cotton" }).click();
   await page.locator(".quick-results .path-svg").waitFor({ timeout: 10_000 });
-  await page.locator(".quick-results .path-svg").evaluate((el) =>
-    el.scrollIntoView({ behavior: "instant", block: "center" })
-  );
   await sleep(150);
-  await page.screenshot({
-    path: path.join(OUT_DIR, "gallery-2-quick-supplier-screen.png"),
-  });
+  const selectedTop = await page.evaluate(
+    () =>
+      document.querySelector(".candidate-card-selected")!.getBoundingClientRect().top +
+      window.scrollY -
+      12
+  );
+  await captureClean(
+    page,
+    path.join(OUT_DIR, "gallery-2-quick-supplier-screen.png"),
+    await fullWidthClip(page, selectedTop)
+  );
 
   // Close Quick Screen & capture Gallery 3: Quantity Reconciliation (PO-CT-2042)
   await page.locator("button:has-text('Close Lookup')").click();
   await page.locator(".po-tab", { hasText: "PO-CT-2042" }).click();
   await sleep(200);
-  await page.locator(".verdict-card").evaluate((el) =>
-    el.scrollIntoView({ behavior: "instant", block: "start" })
-  );
-  await sleep(150);
-  await page.screenshot({
-    path: path.join(OUT_DIR, "gallery-3-quantity-reconciliation.png"),
+  // Start the image just above the PO tabs. When the page is too short to scroll that far,
+  // start at the nearest panel edge instead, so no heading is cut in half at the top.
+  // (No named helpers inside evaluate: tsx would wrap them in a __name() the page lacks.)
+  const clipY = await page.evaluate((viewH) => {
+    const maxY = Math.max(0, document.documentElement.scrollHeight - viewH);
+    const strip = document.querySelector(".po-strip");
+    const wanted = strip ? strip.getBoundingClientRect().top + window.scrollY - 16 : maxY;
+    if (wanted <= maxY) return wanted;
+    const edges = Array.from(document.querySelectorAll(".app-main > *"))
+      .map((el) => el.getBoundingClientRect().top + window.scrollY - 16)
+      .filter((y) => y <= maxY);
+    return edges.length ? Math.max(...edges) : maxY;
+  }, VIEW_H);
+  await captureClean(page, path.join(OUT_DIR, "gallery-3-quantity-reconciliation.png"), {
+    x: 0,
+    y: clipY,
+    width: VIEW_W,
+    height: VIEW_H,
   });
   await ctx.close();
 
@@ -562,12 +631,35 @@ async function captureStaticVisualAssets(
 }
 
 async function main(): Promise<void> {
+  // --stills-only: refresh the README hero, gallery PNGs and thumbnail without touching the video.
+  const stillsOnly = process.argv.includes("--stills-only");
   fs.rmSync(WORK_DIR, { recursive: true, force: true });
   fs.mkdirSync(WORK_DIR, { recursive: true });
   fs.mkdirSync(OUT_DIR, { recursive: true });
 
   console.log("1. Ensuring fresh Vite production bundle...");
   execFileSync("npm", ["run", "build"], { cwd: ROOT, stdio: "inherit" });
+
+  if (stillsOnly) {
+    const cliOutputs = captureRealCliOutputs(ROOT, WORK_DIR);
+    const previewProc = startVitePreview();
+    try {
+      await waitForHttpReady(PREVIEW_URL);
+      const browser = await chromium.launch({
+        executablePath: resolveChromiumExecutable(),
+        headless: true,
+      });
+      try {
+        await captureStaticVisualAssets(browser, cliOutputs);
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      previewProc.kill("SIGTERM");
+    }
+    console.log(`Stills written to ${OUT_DIR} and ${path.join(DOCS_DIR, "hero-connected-graph.png")}`);
+    return;
+  }
 
   console.log("2. Generating edge-tts voiceover & timed captions...");
   const audio = buildNarrationAndSubtitles(ROOT, WORK_DIR, OUT_DIR);

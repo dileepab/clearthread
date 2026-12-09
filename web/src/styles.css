@@ -394,7 +394,9 @@ textarea {
 
 .candidate-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.5rem;
+  min-width: 0;
 }
 
 .stake-pill {

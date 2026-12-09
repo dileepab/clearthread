@@ -200,7 +200,7 @@ export const QuickScreenPanel: React.FC<QuickScreenPanelProps> = ({
             <div className="quick-clear-card">
               <span className="status-badge badge-clear">CLEAR</span>
               <span>
-                No matching entity found in DHS UFLPA, CBP WRO, or C4ADS{" "}
+                No matching entity found in DHS UFLPA, active CBP WROs, or C4ADS{" "}
                 <em>Long Shadows</em> above similarity threshold.
               </span>
             </div>

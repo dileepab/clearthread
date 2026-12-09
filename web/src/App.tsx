@@ -633,7 +633,7 @@ export const App: React.FC = () => {
       <footer className="app-footer">
         <p>
           <strong>Data &amp; Licensing:</strong> DHS UFLPA Entity List &amp; CBP WRO/Findings
-          (US Government Public Domain, fetched {meta?.uflpa_fetched_at ?? "2026-12-05"}).
+          (Status &ldquo;Active&rdquo; rows only; US Government Public Domain, fetched {meta?.uflpa_fetched_at ?? "2026-12-05"}).
           Ownership network from C4ADS <em>Long Shadows</em> via OpenSanctions (
           <code>{meta?.c4ads_version ?? "20261119132333-cbq"}</code>, <strong>CC BY-NC 4.0</strong>{" "}
           non-commercial; 22 derived <code>:SUBORDINATE_ORGAN_OF</code> bridges to XPCC).
@@ -653,6 +653,8 @@ export const App: React.FC = () => {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         activePoId={activePo?.po_id ?? "PO-CT-2041"}
+        activePoCheckA={activePo?.check_a_verdict ?? ""}
+        dataVersion={reports}
         onRunCypher={(cypher, params) => {
           const client = clientRef.current;
           if (!client) throw new Error("Worker not ready");

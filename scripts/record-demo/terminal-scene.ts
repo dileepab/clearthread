@@ -11,6 +11,20 @@ export interface RealCliOutputs {
   mcpOut: string;
 }
 
+/**
+ * Command line as HTML: flags and paths never wrap inside themselves (a break after "--" or in
+ * "./case-vault-out" would not retype as a valid command); only the quoted Cypher may wrap.
+ */
+function cmdHtml(cmd: string): string {
+  return (cmd.match(/"[^"]*"|\S+/g) ?? [])
+    .map((tok) =>
+      tok.startsWith('"')
+        ? escapeHtml(tok)
+        : `<span style="white-space:nowrap">${escapeHtml(tok)}</span>`
+    )
+    .join(" ");
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, "&amp;")
@@ -24,24 +38,20 @@ function escapeHtml(text: string): string {
  * and read-only MCP stdio handshake so Scene 5 displays 100% authentic outputs.
  */
 export function captureRealCliOutputs(rootDir: string, workDir: string): RealCliOutputs {
-  const vaultDir = path.join(workDir, "demo-vault");
+  // The vault is written to <workDir>/case-vault-out and queried from workDir, so the commands
+  // shown on screen below are exactly the commands that produce the output shown under them.
+  const vaultDir = path.join(workDir, "case-vault-out");
   fs.rmSync(vaultDir, { recursive: true, force: true });
 
-  const relateTraceCmd =
-    'relate -d store/clearthread.rl --read-only "MATCH (po:PurchaseOrder {id: \'PO-CT-2041\'})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)-[:CANDIDATE_MATCH {confirmed:true}]->(e:LegalEntity) MATCH p=(e)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity) MATCH (top)-[:LISTED_ON]->(l:List) RETURN po.id, s.raw_name, length(p) AS hops, round(reduce(x=1.0,r IN relationships(p)|x*coalesce(r.pct,1.0))*10000)/100 AS stake_pct, l.name"';
+  const traceCypher =
+    "MATCH (po:PurchaseOrder {id: 'PO-CT-2041'})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)-[:CANDIDATE_MATCH {confirmed:true}]->(e:LegalEntity) MATCH p=(e)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity) MATCH (top)-[:LISTED_ON]->(l:List) RETURN po.id AS po, s.raw_name AS supplier, length(p) AS hops, round(reduce(x=1.0,r IN relationships(p)|x*coalesce(r.pct,1.0))*10000)/100 AS stake_pct, l.name AS list ORDER BY list";
+  const relateTraceArgs = ["--mode", "table", "-d", "store/clearthread.rl", "--read-only", traceCypher];
+  const relateTraceCmd = `relate ${relateTraceArgs.slice(0, -1).join(" ")} "${traceCypher}"`;
 
-  const relateTraceOut = execFileSync(
-    "relate",
-    [
-      "--mode",
-      "table",
-      "-d",
-      path.join(rootDir, "store", "clearthread.rl"),
-      "--read-only",
-      `MATCH (po:PurchaseOrder {id: 'PO-CT-2041'})-[:FOR_STYLE|USES|SOURCED_FROM|MADE_FROM|PRODUCED_BY]->{1,6}(s:Supplier)-[:CANDIDATE_MATCH {confirmed:true}]->(e:LegalEntity) MATCH p=(e)-[:OWNED_BY|SUBORDINATE_ORGAN_OF]->{0,7}(top:LegalEntity) MATCH (top)-[:LISTED_ON]->(l:List) RETURN po.id AS po, s.raw_name AS supplier, length(p) AS hops, round(reduce(x=1.0,r IN relationships(p)|x*coalesce(r.pct,1.0))*10000)/100 AS stake_pct, l.name AS list ORDER BY list`,
-    ],
-    { cwd: rootDir, encoding: "utf8" }
-  ).trim();
+  const relateTraceOut = execFileSync("relate", relateTraceArgs, {
+    cwd: rootDir,
+    encoding: "utf8",
+  }).trim();
 
   // Generate Relate Markdown Vault via CLI, then query it natively via `relate --snapshot-format markdown`
   execFileSync(
@@ -57,24 +67,25 @@ export function captureRealCliOutputs(rootDir: string, workDir: string): RealCli
     { cwd: rootDir, encoding: "utf8" }
   );
 
-  const vaultCmd =
-    'npx clearthread screen data/sample-boms/po-batch.csv --confirm-top --export-vault ./case-vault-out && relate --snapshot-format markdown --markdown-body-properties body -d ./case-vault-out "MATCH (po:PurchaseOrder) RETURN po.name, po.check_a_verdict, po.check_b_status, po.unexplained_kg"';
+  const vaultCypher =
+    "MATCH (po:PurchaseOrder) RETURN po.name AS po, po.check_a_verdict AS check_a, po.check_b_status AS check_b, po.unexplained_kg AS gap_kg ORDER BY po";
+  const vaultQueryArgs = [
+    "--mode",
+    "table",
+    "--snapshot-format",
+    "markdown",
+    "--markdown-body-properties",
+    "body",
+    "-d",
+    "./case-vault-out",
+    vaultCypher,
+  ];
+  const vaultCmd = `npx clearthread screen data/sample-boms/po-batch.csv --confirm-top --export-vault ./case-vault-out && relate ${vaultQueryArgs.slice(0, -1).join(" ")} "${vaultCypher}"`;
 
-  const vaultOut = execFileSync(
-    "relate",
-    [
-      "--mode",
-      "table",
-      "--snapshot-format",
-      "markdown",
-      "--markdown-body-properties",
-      "body",
-      "-d",
-      vaultDir,
-      "MATCH (po:PurchaseOrder) RETURN po.name AS po, po.check_a_verdict AS check_a, po.check_b_status AS check_b, po.unexplained_kg AS gap_kg ORDER BY po",
-    ],
-    { cwd: rootDir, encoding: "utf8" }
-  ).trim();
+  const vaultOut = execFileSync("relate", vaultQueryArgs, {
+    cwd: workDir,
+    encoding: "utf8",
+  }).trim();
 
   const mcpCmd =
     'relate serve --database store/clearthread.rl --mcp stdio --read-only';
@@ -306,19 +317,19 @@ export function buildScene5Html(
       <div class="term-body">
         <div id="b1" class="block">
           <div class="cmd-label">1. Direct Single-File .rl QPP Query (6 Hops -&gt; XPCC, 26.01% Stake)</div>
-          <div class="cmd">$ ${escapeHtml(outputs.relateTraceCmd)}</div>
+          <div class="cmd">$ ${cmdHtml(outputs.relateTraceCmd)}</div>
           <pre class="out">${escapeHtml(outputs.relateTraceOut)}</pre>
         </div>
 
         <div id="b2" class="block">
           <div class="cmd-label">2. Native Relate Markdown Vault Export &amp; Query</div>
-          <div class="cmd">$ ${escapeHtml(outputs.vaultCmd)}</div>
+          <div class="cmd">$ ${cmdHtml(outputs.vaultCmd)}</div>
           <pre class="out">${escapeHtml(outputs.vaultOut)}</pre>
         </div>
 
         <div id="b3" class="block">
           <div class="cmd-label">3. Built-in Read-Only MCP Server (.mcp.json)</div>
-          <div class="cmd">$ ${escapeHtml(outputs.mcpCmd)}</div>
+          <div class="cmd">$ ${cmdHtml(outputs.mcpCmd)}</div>
           <pre class="out">${escapeHtml(outputs.mcpOut)}</pre>
         </div>
       </div>

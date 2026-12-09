@@ -1,6 +1,7 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import { formatEffectiveStake, groupExposurePaths } from "./engine.js";
+import { formatEffectiveStake, formatEquityPct, groupExposurePaths } from "./engine.js";
 import type { PoTriageReport, SeedMeta } from "./types.js";
 
 function sanitizeSlug(id: string): string {
@@ -81,6 +82,59 @@ function writeLabelIndex(rootDir: string, label: string, keys: string[]): string
   return path.posix.join(label, "index.md");
 }
 
+/** Real path of p; for a path that does not exist yet, the real path of its nearest existing parent. */
+function canonicalPath(p: string): string {
+  let existing = path.resolve(p);
+  const rest: string[] = [];
+  while (!fs.existsSync(existing)) {
+    const parent = path.dirname(existing);
+    if (parent === existing) break;
+    rest.unshift(path.basename(existing));
+    existing = parent;
+  }
+  let real = existing;
+  try {
+    real = fs.realpathSync.native(existing);
+  } catch {
+    // keep the resolved path
+  }
+  return path.join(real, ...rest);
+}
+
+/**
+ * The export replaces its target folder, so only allow a new or empty folder, or one that
+ * already holds a ClearThread vault. Never the filesystem root, the home folder, the current
+ * folder or any folder that contains it.
+ */
+export function assertSafeVaultDir(outDir: string): void {
+  // Compare real on-disk paths, so other spellings of the same folder (different letter case on
+  // macOS, /tmp vs /private/tmp, symlinks) cannot get past the checks.
+  const target = canonicalPath(outDir);
+  const cwd = canonicalPath(process.cwd());
+  const forbidden = [path.parse(target).root, os.homedir()].map(canonicalPath);
+  const containsCwd = cwd === target || cwd.startsWith(target + path.sep);
+  if (forbidden.includes(target) || containsCwd) {
+    throw new Error(
+      `Refusing to export the vault into ${target}: the export replaces that folder. Choose a new folder such as ./case-vault-out.`
+    );
+  }
+  if (!fs.existsSync(target)) return;
+  if (!fs.statSync(target).isDirectory()) {
+    throw new Error(`Refusing to export the vault into ${target}: it is a file, not a folder.`);
+  }
+  const entries = fs.readdirSync(target).filter((name) => name !== ".DS_Store");
+  if (entries.length === 0) return;
+  const readme = path.join(target, "README.md");
+  // relate rewrites the front matter on any write to the vault and drops the quotes.
+  const isClearThreadVault =
+    fs.existsSync(readme) && /^case_tool:\s*"?ClearThread\b/m.test(fs.readFileSync(readme, "utf8"));
+  if (!isClearThreadVault) {
+    throw new Error(
+      `Refusing to export the vault into ${target}: the folder is not empty and does not hold an earlier ClearThread vault. Choose a new or empty folder.`
+    );
+  }
+}
+
 /**
  * Exports a genuine Relate Markdown-Vault store (`--snapshot-format markdown --markdown-body-properties body`)
  * that is simultaneously git-diffable, Obsidian-readable, and directly queryable via `relate -d <dir>`.
@@ -90,6 +144,7 @@ export function exportInvestigationVault(
   reports: PoTriageReport[],
   meta: SeedMeta
 ): { dir: string; filesWritten: string[] } {
+  assertSafeVaultDir(outDir);
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
   const filesWritten: string[] = [];
@@ -109,9 +164,9 @@ export function exportInvestigationVault(
     "",
     "> **Disclaimer:** Triage aid over dated public snapshots. Not a legal determination.",
     "",
-    "Open directly as a Relate Markdown Vault:",
+    "Open directly as a Relate Markdown Vault (run inside this folder):",
     "```bash",
-    `relate --snapshot-format markdown --markdown-body-properties body -d ${outDir} "MATCH (po:PurchaseOrder) RETURN po.name, po.check_a_verdict, po.check_b_status"`,
+    `relate --snapshot-format markdown --markdown-body-properties body -d . "MATCH (po:PurchaseOrder) RETURN po.name, po.check_a_verdict, po.check_b_status"`,
     "```",
     "",
     "## Purchase Orders",
@@ -386,7 +441,7 @@ export function exportInvestigationVault(
           ent.address ? `- **Address:** ${ent.address}` : "",
           ...Array.from(ent.ownedBy.values()).map(
             (o) =>
-              `- **Owned By:** ${o.target} (${o.pct !== null ? `${(o.pct * 100).toFixed(1)}%` : "undisclosed %"} · [source](${o.source_url}))`
+              `- **Owned By:** ${o.target} (${o.pct !== null ? formatEquityPct(o.pct) : "undisclosed %"} · [source](${o.source_url}))`
           ),
           ...Array.from(ent.organOf.values()).map(
             (b) =>

@@ -8,6 +8,7 @@ import {
   CHECK_B_RECONCILE_CYPHER,
   CLEAR_BOM_OVERLAY_CYPHER,
   CONFIRM_MATCH_CYPHER,
+  listSourceUrl,
   LIST_POS_CYPHER,
   PO_SUPPLIERS_CYPHER,
   REJECT_MATCH_CYPHER,
@@ -86,6 +87,12 @@ export function createWasmRunner(db: RelateDb): CypherRunner {
   };
 }
 
+/** One equity share: one decimal when exact, two when the record is finer (0.509804 -> "50.98%"). */
+export function formatEquityPct(pct: number): string {
+  const v = pct * 100;
+  return `${Math.abs(v - Math.round(v * 10) / 10) < 1e-6 ? v.toFixed(1) : v.toFixed(2)}%`;
+}
+
 export function formatEffectiveStake(
   stake: number,
   undisclosedHops: number,
@@ -110,6 +117,8 @@ export interface GroupedExposureRoute {
   listIds: string[];
   /** Effective date per list, aligned with listNames (lists can have different dates). */
   listDates: string[];
+  /** Official source URL per list, aligned with listNames. */
+  listUrls: string[];
 }
 
 export function groupExposurePaths(
@@ -128,6 +137,7 @@ export function groupExposurePaths(
       if (!existing.listNames.includes(p.list_name)) {
         existing.listNames.push(p.list_name);
         existing.listDates.push(p.effective_date);
+        existing.listUrls.push(p.source_url);
       }
       if (!existing.listIds.includes(p.list_id)) {
         existing.listIds.push(p.list_id);
@@ -139,15 +149,17 @@ export function groupExposurePaths(
         listNames: [p.list_name],
         listIds: [p.list_id],
         listDates: [p.effective_date],
+        listUrls: [p.source_url],
       });
     }
   }
   for (const g of map.values()) {
     const byName = g.listNames
-      .map((name, i) => ({ name, date: g.listDates[i] }))
+      .map((name, i) => ({ name, date: g.listDates[i], url: g.listUrls[i] }))
       .sort((a, b) => b.name.localeCompare(a.name)); // DHS UFLPA before CBP WRO
     g.listNames = byName.map((x) => x.name);
     g.listDates = byName.map((x) => x.date);
+    g.listUrls = byName.map((x) => x.url);
     g.listIds.sort((a, b) => b.localeCompare(a));
   }
   return Array.from(map.values());
@@ -441,7 +453,11 @@ export function evaluatePoTriage(
     listed_entity_name: String(row.listed_entity_name ?? ""),
     list_id: String(row.list_id ?? ""),
     list_name: String(row.list_name ?? ""),
-    source_url: String(row.source_url ?? ""),
+    source_url: listSourceUrl(
+      String(row.listed_entity_id ?? ""),
+      String(row.list_id ?? ""),
+      String(row.source_url ?? "")
+    ),
     effective_date: String(row.effective_date ?? ""),
     fetched_at: String(row.fetched_at ?? ""),
     effective_stake: Number(row.effective_stake ?? 1),
@@ -717,7 +733,11 @@ export function screenSingleSupplier(
       listed_entity_name: String(row.listed_entity_name ?? ""),
       list_id: String(row.list_id ?? ""),
       list_name: String(row.list_name ?? ""),
-      source_url: String(row.source_url ?? ""),
+      source_url: listSourceUrl(
+        String(row.listed_entity_id ?? ""),
+        String(row.list_id ?? ""),
+        String(row.source_url ?? "")
+      ),
       effective_date: String(row.effective_date ?? ""),
       fetched_at: String(row.fetched_at ?? ""),
       effective_stake: Number(row.effective_stake ?? 1),
